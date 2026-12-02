@@ -1,11 +1,9 @@
 ﻿@page "/solicitudes-docente"
-@using System.Net.Http.Headers
-@using System.Net.Http.Json
 @using UDX.Shared.DTOs
 @using Microsoft.JSInterop
 @layout MainLayout
 
-@inject HttpClient Http
+@inject IHttpService Http
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
 
@@ -243,7 +241,9 @@
     private async Task<string?> ObtenerToken()
     {
         return await JS.InvokeAsync<string?>(
-            "localStorage.getItem", "token");
+            "localStorage.getItem", "token")
+            ?? await JS.InvokeAsync<string?>(
+                "localStorage.getItem", "udx_token");
     }
 
     private async Task CargarSolicitudes()
@@ -262,23 +262,18 @@
                 return;
             }
 
-            using var requestPerfil = new HttpRequestMessage(
-                HttpMethod.Get, "api/Docente/perfil");
+            var respuestaPerfil = await Http.GetAsync<PerfilDocenteRespuesta>(
+                "api/Docente/perfil",
+                token);
 
-            requestPerfil.Headers.Authorization =
-                new AuthenticationHeaderValue("Bearer", token);
-
-            var respuestaPerfil = await Http.SendAsync(requestPerfil);
-
-            if (!respuestaPerfil.IsSuccessStatusCode)
+            if (respuestaPerfil.Error)
             {
                 mensaje = "No se pudo obtener el perfil docente.";
                 mensajeError = true;
                 return;
             }
 
-            var perfil = await respuestaPerfil.Content
-                .ReadFromJsonAsync<PerfilDocenteRespuesta>();
+            var perfil = respuestaPerfil.Respuesta;
 
             if (perfil == null || perfil.Id <= 0)
             {
@@ -287,45 +282,32 @@
                 return;
             }
 
-            using var requestSolicitudes = new HttpRequestMessage(
-                HttpMethod.Get,
-                $"api/SolicitudClase/docente/{perfil.Id}");
+            var respuestaSolicitudes = await Http.GetAsync<List<SolicitudClaseDTO>>(
+                $"api/SolicitudClase/docente/{perfil.Id}",
+                token);
 
-            requestSolicitudes.Headers.Authorization =
-                new AuthenticationHeaderValue("Bearer", token);
-
-            var respuestaSolicitudes =
-                await Http.SendAsync(requestSolicitudes);
-
-            if (!respuestaSolicitudes.IsSuccessStatusCode)
+            if (respuestaSolicitudes.Error)
             {
                 mensaje = "No se pudieron cargar las solicitudes.";
                 mensajeError = true;
                 return;
             }
 
-            solicitudes = await respuestaSolicitudes.Content
-                .ReadFromJsonAsync<List<SolicitudClaseDTO>>()
+            solicitudes = respuestaSolicitudes.Respuesta
                 ?? new List<SolicitudClaseDTO>();
 
-            using var requestAcademias = new HttpRequestMessage(
-                HttpMethod.Get, "api/Docente/perfil/academias");
+            var respuestaAcademias = await Http.GetAsync<List<AcademiaResumenDTO>>(
+                "api/Docente/perfil/academias",
+                token);
 
-            requestAcademias.Headers.Authorization =
-                new AuthenticationHeaderValue("Bearer", token);
-
-            var respuestaAcademias =
-                await Http.SendAsync(requestAcademias);
-
-            if (!respuestaAcademias.IsSuccessStatusCode)
+            if (respuestaAcademias.Error)
             {
                 mensaje = "No se pudieron cargar las academias.";
                 mensajeError = true;
                 return;
             }
 
-            academias = await respuestaAcademias.Content
-                .ReadFromJsonAsync<List<AcademiaResumenDTO>>()
+            academias = respuestaAcademias.Respuesta
                 ?? new List<AcademiaResumenDTO>();
 
             foreach (var solicitud in solicitudes.Where(s => s.Status == "PENDING"))
@@ -381,20 +363,16 @@
                 AcademyId = aceptar ? academiaId : null
             };
 
-            using var request = new HttpRequestMessage(
-                HttpMethod.Put,
-                $"api/SolicitudClase/{solicitudId}/estado");
+            var respuesta = await Http.PutAsync(
+                $"api/SolicitudClase/{solicitudId}/estado",
+                datos,
+                token);
 
-            request.Headers.Authorization =
-                new AuthenticationHeaderValue("Bearer", token);
-
-            request.Content = JsonContent.Create(datos);
-
-            var respuesta = await Http.SendAsync(request);
-
-            if (!respuesta.IsSuccessStatusCode)
+            if (respuesta.Error)
             {
-                var detalle = await respuesta.Content.ReadAsStringAsync();
+                var detalle = !string.IsNullOrWhiteSpace(respuesta.CuerpoError)
+                    ? respuesta.CuerpoError
+                    : respuesta.Mensaje;
 
                 mensaje = $"No se pudo actualizar la solicitud: {detalle}";
                 mensajeError = true;

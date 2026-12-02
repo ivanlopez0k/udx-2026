@@ -1,10 +1,9 @@
 @page "/perfil-padre"
 @using UDX.Shared.DTOs
 @using Microsoft.AspNetCore.Components.Forms
-@using System.Net.Http.Headers
 @using UDX.Server.Client.Services
 @layout MainLayout
-@inject HttpClient Http
+@inject IHttpService Http
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
 @inject ProfilePhotoStateService PhotoState
@@ -450,17 +449,11 @@ else
             return;
         }
 
-        using var request = new HttpRequestMessage(
-            HttpMethod.Get, "api/Padre/perfil");
+        var respuesta = await Http.GetAsync<PerfilPadreDTO>("api/Padre/perfil", token);
 
-        request.Headers.Authorization =
-            new AuthenticationHeaderValue("Bearer", token);
-
-        var respuesta = await Http.SendAsync(request);
-
-        if (respuesta.IsSuccessStatusCode)
+        if (!respuesta.Error)
         {
-            var perfil = await respuesta.Content.ReadFromJsonAsync<PerfilPadreDTO>();
+            var perfil = respuesta.Respuesta;
 
             if (perfil != null)
             {
@@ -499,18 +492,13 @@ else
             return;
         }
 
-        using var request = new HttpRequestMessage(
-            HttpMethod.Get, "api/Padre/foto");
-        request.Headers.Authorization =
-            new AuthenticationHeaderValue("Bearer", token);
-
         try
         {
-            var respuesta = await Http.SendAsync(request);
+            var respuesta = await Http.GetAsync<PerfilPadreDTO>("api/Padre/foto", token);
 
-            if (respuesta.IsSuccessStatusCode)
+            if (!respuesta.Error)
             {
-                var resultado = await respuesta.Content.ReadFromJsonAsync<PerfilPadreDTO>();
+                var resultado = respuesta.Respuesta;
                 if (resultado != null && !string.IsNullOrWhiteSpace(resultado.FotoPerfil))
                 {
                     fotoPerfil = resultado.FotoPerfil;
@@ -537,7 +525,7 @@ else
             {
                 // API error; use default avatar
                 fotoPerfil = "";
-                Console.WriteLine($"Error fetching parent photo: {(int)respuesta.StatusCode}");
+                Console.WriteLine($"Error fetching parent photo: {(respuesta.StatusCode.HasValue ? ((int)respuesta.StatusCode.Value).ToString() : respuesta.Mensaje)}");
             }
         }
         catch (Exception ex)
@@ -567,22 +555,17 @@ else
                 return;
             }
 
-            using var request = new HttpRequestMessage(
-                HttpMethod.Get, "api/SolicitudClase/padre");
+            var respuesta = await Http.GetAsync<List<SolicitudPadreRespuesta>>(
+                "api/SolicitudClase/padre",
+                token);
 
-            request.Headers.Authorization =
-                new AuthenticationHeaderValue("Bearer", token);
-
-            var respuesta = await Http.SendAsync(request);
-
-            if (!respuesta.IsSuccessStatusCode)
+            if (respuesta.Error)
             {
                 errorSolicitudes = "No se pudieron cargar las solicitudes.";
                 return;
             }
 
-            solicitudes = await respuesta.Content
-                .ReadFromJsonAsync<List<SolicitudPadreRespuesta>>()
+            solicitudes = respuesta.Respuesta
                 ?? new List<SolicitudPadreRespuesta>();
         }
         catch (Exception ex)
@@ -616,22 +599,17 @@ else
                 return;
             }
 
-            using var request = new HttpRequestMessage(
-                HttpMethod.Get, "api/Contenido");
+            var respuesta = await Http.GetAsync<List<MaterialPadreRespuesta>>(
+                "api/Contenido",
+                token);
 
-            request.Headers.Authorization =
-                new AuthenticationHeaderValue("Bearer", token);
-
-            var respuesta = await Http.SendAsync(request);
-
-            if (!respuesta.IsSuccessStatusCode)
+            if (respuesta.Error)
             {
                 errorMateriales = "No se pudo cargar el material de estudio.";
                 return;
             }
 
-            materiales = await respuesta.Content
-                .ReadFromJsonAsync<List<MaterialPadreRespuesta>>()
+            materiales = respuesta.Respuesta
                 ?? new List<MaterialPadreRespuesta>();
         }
         catch (Exception ex)
@@ -669,15 +647,14 @@ else
                 return;
             }
 
-            using var request = new HttpRequestMessage(
-                HttpMethod.Get, material.DownloadUrl);
+            var url = string.IsNullOrWhiteSpace(material.DownloadUrl)
+                ? $"api/Contenido/{material.Id}/archivo"
+                : material.DownloadUrl;
 
-            request.Headers.Authorization =
-                new AuthenticationHeaderValue("Bearer", token);
+            var respuesta = await Http.GetBytesAsync(url, token);
+            using var httpResponse = respuesta.Response;
 
-            using var respuesta = await Http.SendAsync(request);
-
-            if (!respuesta.IsSuccessStatusCode)
+            if (respuesta.Error || respuesta.Respuesta == null)
             {
                 erroresDescarga[material.Id] = respuesta.StatusCode switch
                 {
@@ -688,13 +665,13 @@ else
                 return;
             }
 
-            var disposition = respuesta.Content.Headers.ContentDisposition;
+            var disposition = httpResponse?.Content.Headers.ContentDisposition;
             var nombreArchivo = disposition?.FileNameStar ?? disposition?.FileName?.Trim('"');
 
             if (string.IsNullOrWhiteSpace(nombreArchivo))
                 nombreArchivo = material.Title;
 
-            await using var stream = await respuesta.Content.ReadAsStreamAsync();
+            using var stream = new MemoryStream(respuesta.Respuesta);
             using var streamRef = new DotNetStreamReference(stream);
 
             await JS.InvokeVoidAsync("descargarArchivo", nombreArchivo, streamRef);
@@ -754,30 +731,24 @@ else
         {
             using var contenido = new MultipartFormDataContent();
 
-            var stream = fotoSeleccionada.OpenReadStream(5 * 1024 * 1024);
-            var archivo = new StreamContent(stream);
+            using var stream = fotoSeleccionada.OpenReadStream(5 * 1024 * 1024);
+            using var archivo = new StreamContent(stream);
 
             contenido.Add(archivo, "foto", fotoSeleccionada.Name);
 
-            using var reqFoto = new HttpRequestMessage(
-                HttpMethod.Post, "api/Padre/foto")
-            {
-                Content = contenido
-            };
+            var respuestaFoto = await Http.PostMultipartAsync<PerfilPadreDTO>(
+                "api/Padre/foto",
+                contenido,
+                token);
 
-            reqFoto.Headers.Authorization =
-                new AuthenticationHeaderValue("Bearer", token);
-
-            var respuestaFoto = await Http.SendAsync(reqFoto);
-
-            if (!respuestaFoto.IsSuccessStatusCode)
+            if (respuestaFoto.Error)
             {
                 mensajeFoto = "No se pudo actualizar la foto de perfil.";
                 return;
             }
 
             // Leer la URL de la foto guardada y notificar al Navbar
-            var resultadoFoto = await respuestaFoto.Content.ReadFromJsonAsync<PerfilPadreDTO>();
+            var resultadoFoto = respuestaFoto.Respuesta;
             if (resultadoFoto != null && !string.IsNullOrWhiteSpace(resultadoFoto.FotoPerfil))
             {
                 fotoPerfil = resultadoFoto.FotoPerfil;
@@ -798,18 +769,9 @@ else
             Grado = grado
         };
 
-        using var reqPerfil = new HttpRequestMessage(
-            HttpMethod.Put, "api/Padre/perfil")
-        {
-            Content = JsonContent.Create(datos)
-        };
+        var respuesta = await Http.PutAsync("api/Padre/perfil", datos, token);
 
-        reqPerfil.Headers.Authorization =
-            new AuthenticationHeaderValue("Bearer", token);
-
-        var respuesta = await Http.SendAsync(reqPerfil);
-
-        if (!respuesta.IsSuccessStatusCode)
+        if (respuesta.Error)
         {
             mensaje = "No se pudieron guardar los cambios.";
             guardadoCorrectamente = false;
@@ -873,15 +835,9 @@ else
             return;
         }
 
-        using var request = new HttpRequestMessage(
-            HttpMethod.Delete, "api/Padre/cuenta");
+        var respuesta = await Http.DeleteAsync("api/Padre/cuenta", token);
 
-        request.Headers.Authorization =
-            new AuthenticationHeaderValue("Bearer", token);
-
-        var respuesta = await Http.SendAsync(request);
-
-        if (!respuesta.IsSuccessStatusCode)
+        if (respuesta.Error)
         {
             mostrarConfirmacionEliminar = false;
             return;
