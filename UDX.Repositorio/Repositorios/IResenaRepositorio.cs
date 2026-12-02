@@ -10,6 +10,6 @@ namespace UDX.Repositorio.Repositorios
         Task<List<ResenaDetalleDTO>> ObtenerResenasDocenteAsync(int perfilDocenteId);
         Task<bool> YaOpinoAsync(int perfilDocenteId, int authorUserId);
         Task<bool> TieneClaseOSolicitudAceptadaAsync(int perfilPadreId, int perfilDocenteId, int docenteUserId);
-        Task<(int Id, float NuevoPromedio, int CantidadResenas)> CrearYRecalcularRatingAsync(Resena entidad, PerfilDocente perfilDocente);
+        Task<(int Id, float NuevoPromedio, int CantidadResenas)> CrearYRecalcularRatingAsync(Resena entidad);
     }
 }

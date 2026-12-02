@@ -275,7 +275,12 @@ public class AcademiaController : ControllerBase
         if (academia.ResponsableId != userId)
             return StatusCode(StatusCodes.Status403Forbidden, "Solo el responsable puede eliminar la academia.");
 
-        await _repositorio.Delete(academia.Id);
+        if (await _repositorio.TieneClasesAgendadasAsync(academia.Id))
+            return Conflict("No se puede eliminar la academia porque tiene clases agendadas asociadas.");
+
+        var eliminada = await _repositorio.EliminarAcademiaAsync(academia.Id);
+        if (!eliminada)
+            return NotFound("Academia no encontrada.");
 
         return Ok("Academia eliminada correctamente.");
     }
@@ -334,6 +339,7 @@ public class AcademiaController : ControllerBase
         Location = academia.Location,
         Phone = academia.Phone,
         Email = academia.Email,
+        Foto = academia.Foto,
         ResponsableId = academia.ResponsableId,
         IsActive = academia.IsActive,
         PricePerHour = academia.PricePerHour,

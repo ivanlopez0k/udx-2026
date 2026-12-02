@@ -91,7 +91,7 @@
                                 <span class="role-icon">🧑‍🏫</span>
                                 <span class="role-title">Profesor Particular</span>
                             </div>
-                            <div class="role-option-card @(rolSeleccionado == 2 ? "active" : "")" @onclick="() => rolSeleccionado = 2">
+                            <div class="role-option-card @(rolSeleccionado == 3 ? "active" : "")" @onclick="() => rolSeleccionado = 3">
                                 <span class="role-icon">🏢</span>
                                 <span class="role-title">Academia / Instituto</span>
                             </div>
@@ -202,7 +202,7 @@
 </div>
 
 @code {
-    private int rolSeleccionado = 0; // 0 = PARENT, 1 = TEACHER, 2 = ACADEMY
+    private int rolSeleccionado = 0; // 0 = PARENT, 1 = TEACHER, 3 = ACADEMY
     private string nombre = "";
     private string email = "";
     private string telefono = "";

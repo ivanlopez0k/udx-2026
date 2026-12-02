@@ -120,7 +120,7 @@ namespace UDX.Server.Controllers
             var perfilPadre = await _repositorio.BuscarPerfilPadrePorUserIdAsync(userId);
 
             if (perfilPadre == null)
-                return Forbid("No se encontró el perfil de padre para el usuario actual.");
+                return StatusCode(StatusCodes.Status403Forbidden, "No se encontró el perfil de padre para el usuario actual.");
 
             // 1. Evitar duplicación de reseñas
             var yaOpino = await _repositorio.YaOpinoAsync(perfilDocente.Id, userId);
@@ -147,7 +147,7 @@ namespace UDX.Server.Controllers
                 CreatedAt = DateTime.UtcNow
             };
 
-            var (id, nuevoPromedio, cantidad) = await _repositorio.CrearYRecalcularRatingAsync(entidad, perfilDocente);
+            var (id, nuevoPromedio, cantidad) = await _repositorio.CrearYRecalcularRatingAsync(entidad);
 
             return Ok(new
             {

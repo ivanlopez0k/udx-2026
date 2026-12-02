@@ -14,9 +14,11 @@ namespace UDX.Repositorio.Repositorios
         public async Task<PerfilDocente?> BuscarPerfilDocenteAsync(int teacherId)
         {
             var perfil = await _context.PerfilesDocentes
+                .AsNoTracking()
                 .FirstOrDefaultAsync(p => p.Id == teacherId);
 
             perfil ??= await _context.PerfilesDocentes
+                .AsNoTracking()
                 .FirstOrDefaultAsync(p => p.UserId == teacherId);
 
             return perfil;
@@ -25,6 +27,7 @@ namespace UDX.Repositorio.Repositorios
         public async Task<PerfilPadre?> BuscarPerfilPadrePorUserIdAsync(int userId)
         {
             return await _context.PerfilesPadres
+                .AsNoTracking()
                 .FirstOrDefaultAsync(p => p.UserId == userId);
         }
 
@@ -72,7 +75,7 @@ namespace UDX.Repositorio.Repositorios
                                s.Status == SolicitudClase.Stat.ACCEPTED);
         }
 
-        public async Task<(int Id, float NuevoPromedio, int CantidadResenas)> CrearYRecalcularRatingAsync(Resena entidad, PerfilDocente perfilDocente)
+        public async Task<(int Id, float NuevoPromedio, int CantidadResenas)> CrearYRecalcularRatingAsync(Resena entidad)
         {
             await using var transaction = _context.Database.IsRelational()
                 ? await _context.Database.BeginTransactionAsync()
@@ -82,7 +85,8 @@ namespace UDX.Repositorio.Repositorios
             await _context.SaveChangesAsync();
 
             var todasResenas = await _context.Resenas
-                .Where(r => r.TeacherId == perfilDocente.Id)
+                .AsNoTracking()
+                .Where(r => r.TeacherId == entidad.TeacherId)
                 .ToListAsync();
 
             int cantidad = todasResenas.Count;
@@ -90,10 +94,15 @@ namespace UDX.Repositorio.Repositorios
                 ? (float)Math.Round(todasResenas.Average(r => r.Rating), 1)
                 : 0f;
 
-            perfilDocente.RatingAvg = nuevoPromedio;
-            perfilDocente.RatinCount = cantidad;
+            var perfilDocente = await _context.PerfilesDocentes
+                .FirstOrDefaultAsync(p => p.Id == entidad.TeacherId);
 
-            await _context.SaveChangesAsync();
+            if (perfilDocente != null)
+            {
+                perfilDocente.RatingAvg = nuevoPromedio;
+                perfilDocente.RatinCount = cantidad;
+                await _context.SaveChangesAsync();
+            }
 
             if (transaction != null)
             {

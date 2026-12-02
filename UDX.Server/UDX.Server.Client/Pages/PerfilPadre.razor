@@ -534,6 +534,10 @@ else
             Console.WriteLine($"Exception fetching parent photo: {ex.Message}");
             fotoPerfil = "";
         }
+        finally
+        {
+            StateHasChanged();
+        }
     }
 
     // CARGAR SOLICITUDES

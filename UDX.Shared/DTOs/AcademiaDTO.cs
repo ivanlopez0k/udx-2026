@@ -27,6 +27,7 @@ namespace UDX.Shared.DTOs
         public string? Location { get; set; }
         public string? Phone { get; set; }
         public string? Email { get; set; }
+        public string? Foto { get; set; }
         public int? ResponsableId { get; set; }
         public bool IsActive { get; set; }
         public decimal? PricePerHour { get; set; }

@@ -26,7 +26,7 @@
                 <p class="text-danger">No se pudieron cargar las materias. @error</p>
             </div>
         }
-        else if (materias != null && materias.Count == 0)
+        else if (materias.Count == 0)
         {
             <div class="text-center py-5">
                 <p class="text-muted">Todavía no hay materias cargadas.</p>
@@ -58,7 +58,7 @@
 </section>
 
 @code {
-    private List<MateriaDto>? materias;
+    private List<MateriaDto> materias = new();
     private bool cargando = true;
     private string? error;
 
@@ -76,7 +76,7 @@
                 materias = resp.Respuesta?
                     .DistinctBy(m => m.Name)
                     .OrderBy(m => m.Name)
-                    .ToList();
+                    .ToList() ?? new();
             }
         }
         catch (Exception ex)

@@ -59,6 +59,7 @@ namespace UDX.Repositorio.Repositorios
                     Location = a.Location,
                     Phone = a.Phone,
                     Email = a.Email,
+                    Foto = a.Foto,
                     ResponsableId = a.ResponsableId,
                     IsActive = a.IsActive,
                     PricePerHour = a.PricePerHour,
@@ -89,6 +90,7 @@ namespace UDX.Repositorio.Repositorios
                     Location = a.Location,
                     Phone = a.Phone,
                     Email = a.Email,
+                    Foto = a.Foto,
                     ResponsableId = a.ResponsableId,
                     IsActive = a.IsActive,
                     PricePerHour = a.PricePerHour,
@@ -112,6 +114,7 @@ namespace UDX.Repositorio.Repositorios
                     Location = a.Location,
                     Phone = a.Phone,
                     Email = a.Email,
+                    Foto = a.Foto,
                     ResponsableId = a.ResponsableId,
                     IsActive = a.IsActive,
                     PricePerHour = a.PricePerHour,
@@ -165,6 +168,66 @@ namespace UDX.Repositorio.Repositorios
             return await _context.Usuarios
                 .AsNoTracking()
                 .FirstOrDefaultAsync(u => u.Id == userId);
+        }
+
+        public async Task<bool> TieneClasesAgendadasAsync(int academiaId)
+        {
+            return await _context.ClasesAgendadas
+                .AnyAsync(c => c.AcademyId == academiaId);
+        }
+
+        public async Task<bool> EliminarAcademiaAsync(int id)
+        {
+            await using var transaction = _context.Database.IsRelational()
+                ? await _context.Database.BeginTransactionAsync()
+                : null;
+
+            var academia = await _context.Academias
+                .FirstOrDefaultAsync(a => a.Id == id);
+
+            if (academia == null)
+            {
+                return false;
+            }
+
+            if (await _context.ClasesAgendadas.AnyAsync(c => c.AcademyId == id))
+            {
+                return false;
+            }
+
+            var membresias = await _context.DocentesAcademias
+                .Where(da => da.AcademyId == id)
+                .ToListAsync();
+            if (membresias.Count > 0)
+            {
+                _context.DocentesAcademias.RemoveRange(membresias);
+            }
+
+            var solicitudes = await _context.SolicitudesClases
+                .Where(s => s.AcademyId == id)
+                .ToListAsync();
+            foreach (var solicitud in solicitudes)
+            {
+                solicitud.AcademyId = null;
+            }
+
+            var contenidos = await _context.Contenidos
+                .Where(c => c.AcademyId == id)
+                .ToListAsync();
+            foreach (var contenido in contenidos)
+            {
+                contenido.AcademyId = null;
+            }
+
+            _context.Academias.Remove(academia);
+            await _context.SaveChangesAsync();
+
+            if (transaction != null)
+            {
+                await transaction.CommitAsync();
+            }
+
+            return true;
         }
     }
 }

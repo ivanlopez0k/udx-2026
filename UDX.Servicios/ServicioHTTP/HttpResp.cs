@@ -9,7 +9,7 @@ public class HttpResp<TResp>
     public bool Error { get; set; }
     public TResp? Respuesta { get; set; }
     public HttpResponseMessage? Response { get; set; }
-    public HttpStatusCode? StatusCode => Response?.StatusCode;
+    public HttpStatusCode? StatusCode { get; set; }
     public string? CuerpoError { get; set; }
 
     public string? Mensaje
@@ -28,6 +28,7 @@ public class HttpResp<TResp>
         Respuesta = dato;
         Error = error;
         Response = response;
+        StatusCode = response?.StatusCode;
         _mensaje = mensaje;
         CuerpoError = cuerpoError;
     }
@@ -39,17 +40,19 @@ public class HttpResp<TResp>
             return _mensaje;
         }
 
-        if (Response == null)
+        var statusCode = StatusCode ?? Response?.StatusCode;
+        if (statusCode == null)
         {
             return "No se obtuvo respuesta del servidor.";
         }
 
-        if (Response.IsSuccessStatusCode)
+        var code = (int)statusCode.Value;
+        if (code >= 200 && code <= 299)
         {
             return string.Empty;
         }
 
-        return Response.StatusCode switch
+        return statusCode.Value switch
         {
             HttpStatusCode.BadRequest => "Los datos enviados no son válidos.",
             HttpStatusCode.Unauthorized => "No autorizado. Iniciá sesión nuevamente.",
@@ -57,7 +60,7 @@ public class HttpResp<TResp>
             HttpStatusCode.NotFound => "El recurso solicitado no fue encontrado.",
             HttpStatusCode.Conflict => "Conflicto con el estado actual del recurso.",
             HttpStatusCode.InternalServerError => "Error interno del servidor.",
-            _ => $"Error en la solicitud. Código: {(int)Response.StatusCode}"
+            _ => $"Error en la solicitud. Código: {code}"
         };
     }
 }

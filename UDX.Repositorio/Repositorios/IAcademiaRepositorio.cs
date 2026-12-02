@@ -15,5 +15,7 @@ namespace UDX.Repositorio.Repositorios
         Task<List<DocenteAcademiaDTO>> ObtenerDocentesPorAcademiaAsync(int academiaId);
         Task<Academia?> ObtenerNoPersonalPorIdAsync(int id);
         Task<Usuario?> ObtenerUsuarioPorIdAsync(int userId);
+        Task<bool> TieneClasesAgendadasAsync(int academiaId);
+        Task<bool> EliminarAcademiaAsync(int id);
     }
 }

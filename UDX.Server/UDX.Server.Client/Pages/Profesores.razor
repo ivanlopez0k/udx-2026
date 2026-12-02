@@ -1,4 +1,5 @@
 @page "/profesores"
+@using System.Globalization
 @using UDX.Shared.DTOs
 @inject IHttpService Http
 @inject NavigationManager Navigation
@@ -339,10 +340,10 @@
                 query.Add($"ubicacion={Uri.EscapeDataString(filtroUbicacion)}");
 
             if (filtroMaxPrecio < 25000)
-                query.Add($"maxPrecio={filtroMaxPrecio}");
+                query.Add($"maxPrecio={filtroMaxPrecio.ToString(CultureInfo.InvariantCulture)}");
 
             if (filtroMinRating > 0)
-                query.Add($"minRating={filtroMinRating}");
+                query.Add($"minRating={filtroMinRating.ToString(CultureInfo.InvariantCulture)}");
 
             if (filtroSoloVerificados)
                 query.Add("soloVerificados=true");

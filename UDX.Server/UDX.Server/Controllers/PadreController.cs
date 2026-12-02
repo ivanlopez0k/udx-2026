@@ -64,6 +64,28 @@ namespace UDX.Server.Controllers
             return Ok();
         }
 
+        [Authorize(Roles = "PARENT")]
+        [HttpGet("foto")]
+        public async Task<IActionResult> ObtenerFoto()
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (userId == null)
+                return Unauthorized();
+
+            int id = int.Parse(userId);
+
+            var perfil = await _repositorio.SelectByUserIdConDetalleAsync(id);
+
+            if (perfil == null)
+                return NotFound("No se encontró el perfil del padre.");
+
+            return Ok(new
+            {
+                FotoPerfil = perfil.User.FotoPerfil ?? ""
+            });
+        }
+
         [HttpPost("foto")]
         public async Task<IActionResult> SubirFoto(IFormFile foto)
         {

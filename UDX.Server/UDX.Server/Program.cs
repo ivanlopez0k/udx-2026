@@ -11,7 +11,6 @@ using UDX.Server.Components;
 using UDX.Servicios.ServicioHTTP;
 using Microsoft.OpenApi;
 using Microsoft.AspNetCore.Authorization;
-using UDX.Server.Client.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -34,11 +33,35 @@ builder.Services.AddScoped<IUsuarioRepositorio, UsuarioRepositorio>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped(sp =>
 {
-    var accessor = sp.GetRequiredService<IHttpContextAccessor>();
-    var request = accessor.HttpContext?.Request;
-    var baseAddress = request != null
-        ? $"{request.Scheme}://{request.Host.Value}"
-        : "http://localhost";
+    string? baseAddress = null;
+
+    var nav = sp.GetService<Microsoft.AspNetCore.Components.NavigationManager>();
+    if (nav != null)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(nav.BaseUri))
+            {
+                baseAddress = nav.BaseUri;
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // NavigationManager.BaseUri throws outside an initialized Blazor circuit.
+        }
+    }
+
+    if (string.IsNullOrWhiteSpace(baseAddress))
+    {
+        var accessor = sp.GetService<IHttpContextAccessor>();
+        var request = accessor?.HttpContext?.Request;
+        if (request != null && request.Host.HasValue)
+        {
+            baseAddress = $"{request.Scheme}://{request.Host.Value}";
+        }
+    }
+
+    baseAddress ??= "http://localhost";
     return new HttpClient { BaseAddress = new Uri(baseAddress) };
 });
 builder.Services.AddScoped<IHttpService, HttpService>();
@@ -65,7 +88,6 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             };
     });
 builder.Services.AddScoped<IAuthorizationHandler, PerfilDocenteHandler>();
-builder.Services.AddScoped<ProfilePhotoStateService>();
 builder.Services.AddScoped<ProfilePhotoStateService>();
 builder.Services.AddAuthorization(options =>
 {

@@ -135,9 +135,10 @@ public class HttpService : IHttpService
 
     private async Task<HttpResp<TResp>> SendAsync<TResp>(HttpRequestMessage request)
     {
+        HttpResponseMessage? response = null;
         try
         {
-            var response = await _http.SendAsync(request);
+            response = await _http.SendAsync(request);
             if (!response.IsSuccessStatusCode)
             {
                 var cuerpo = await response.Content.ReadAsStringAsync();
@@ -161,23 +162,28 @@ public class HttpService : IHttpService
         }
         catch (HttpRequestException e)
         {
-            return new HttpResp<TResp>(default, true, null, e.Message);
+            return new HttpResp<TResp>(default, true, response, e.Message);
         }
         catch (JsonException e)
         {
-            return new HttpResp<TResp>(default, true, null, e.Message);
+            return new HttpResp<TResp>(default, true, response, e.Message);
         }
         catch (Exception e)
         {
-            return new HttpResp<TResp>(default, true, null, e.Message);
+            return new HttpResp<TResp>(default, true, response, e.Message);
+        }
+        finally
+        {
+            response?.Dispose();
         }
     }
 
     private async Task<HttpResp<object>> SendWithoutBodyAsync(HttpRequestMessage request)
     {
+        HttpResponseMessage? response = null;
         try
         {
-            var response = await _http.SendAsync(request);
+            response = await _http.SendAsync(request);
             if (!response.IsSuccessStatusCode)
             {
                 var cuerpo = await response.Content.ReadAsStringAsync();
@@ -188,15 +194,15 @@ public class HttpService : IHttpService
         }
         catch (HttpRequestException e)
         {
-            return new HttpResp<object>(null, true, null, e.Message);
-        }
-        catch (JsonException e)
-        {
-            return new HttpResp<object>(null, true, null, e.Message);
+            return new HttpResp<object>(null, true, response, e.Message);
         }
         catch (Exception e)
         {
-            return new HttpResp<object>(null, true, null, e.Message);
+            return new HttpResp<object>(null, true, response, e.Message);
+        }
+        finally
+        {
+            response?.Dispose();
         }
     }
 }
