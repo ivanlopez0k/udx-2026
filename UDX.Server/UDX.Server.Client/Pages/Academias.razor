@@ -1,7 +1,7 @@
 @page "/academias"
 
 @inject HttpClient Http
-@using UDX.Server.Client.Models
+@using UDX.Shared.DTOs
 
 <PageTitle>Academias Oficiales | UDX</PageTitle>
 
@@ -84,7 +84,7 @@
 </main>
 
 @code {
-    private List<AcademiaDto> academias = new();
+    private List<AcademiaDTO> academias = new();
     private bool cargando = true;
 
     protected override async Task OnInitializedAsync()
@@ -96,11 +96,11 @@
     {
         try
         {
-            academias = await Http.GetFromJsonAsync<List<AcademiaDto>>("api/Academia") ?? new List<AcademiaDto>();
+            academias = await Http.GetFromJsonAsync<List<AcademiaDTO>>("api/Academia") ?? new List<AcademiaDTO>();
         }
         catch
         {
-            academias = new List<AcademiaDto>();
+            academias = new List<AcademiaDTO>();
         }
         finally
         {

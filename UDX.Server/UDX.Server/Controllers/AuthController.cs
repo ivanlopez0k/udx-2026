@@ -9,6 +9,7 @@ using System.Text;
 using UDX.BD.Datos;
 using UDX.BD.Datos.Entity;
 using UDX.Server.DTOs;
+using UDX.Shared.DTOs;
 
 namespace UDX.Server.Controllers
 {

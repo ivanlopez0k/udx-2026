@@ -2,7 +2,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using UDX.BD.Datos.Entity;
-using UDX.Server.DTOs;
+using UDX.Shared.DTOs;
 using UDX.BD.Datos;
 
 namespace UDX.Server.Controllers;

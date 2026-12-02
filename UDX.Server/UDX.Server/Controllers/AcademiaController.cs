@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using UDX.BD.Datos;
 using UDX.BD.Datos.Entity;
-using UDX.Server.DTOs;
+using UDX.Shared.DTOs;
 
 namespace UDX.Server.Controllers;
 
@@ -474,18 +474,4 @@ public class AcademiaController : ControllerBase
         PricePerHour = academia.PricePerHour,
         PricePerCourse = academia.PricePerCourse
     };
-
-    public class DocenteAcademiaDTO
-    {
-        public int Id { get; set; }
-        public string Nombre { get; set; } = "";
-        public string? Foto { get; set; }
-        public string? Location { get; set; }
-        public string? Credenciales { get; set; }
-        public float Calificacion { get; set; }
-        public int CantidadResenas { get; set; }
-        public bool Verificado { get; set; }
-        public string? Disponibilidad { get; set; }
-        public List<string> Materias { get; set; } = new();
-    }
 }

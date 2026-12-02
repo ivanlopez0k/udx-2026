@@ -1,10 +1,10 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace UDX.Server.DTOs
+namespace UDX.Shared.DTOs
 {
     public class ActualizarPreciosAcademiaDTO
     {
-        // null = sin precio (se borra el valor)
+        // null = no price (clears the value)
         [Range(0.0, 99999999.0, ErrorMessage = "El precio por hora debe estar entre 0 y 99999999")]
         public decimal? PricePerHour { get; set; }
 

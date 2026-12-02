@@ -1,5 +1,5 @@
 @page "/academia/{nombre}"
-@using UDX.Server.Client.Models
+@using UDX.Shared.DTOs
 
 @inject HttpClient Http
 
@@ -33,7 +33,7 @@
     [Parameter]
     public string nombre { get; set; } = "";
 
-    private AcademiaDto? academia;
+    private AcademiaDTO? academia;
     private bool cargando = true;
 
     protected override async Task OnInitializedAsync()
@@ -45,7 +45,7 @@
     {
         try
         {
-            academia = await Http.GetFromJsonAsync<AcademiaDto>($"api/Academia/publico/nombre/{nombre}");
+            academia = await Http.GetFromJsonAsync<AcademiaDTO>($"api/Academia/publico/nombre/{nombre}");
         }
         catch
         {

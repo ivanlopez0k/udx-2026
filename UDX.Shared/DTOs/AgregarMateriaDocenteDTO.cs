@@ -1,4 +1,4 @@
-﻿namespace UDX.Server.DTOs
+namespace UDX.Shared.DTOs
 {
     public class AgregarMateriaDocenteDTO
     {
