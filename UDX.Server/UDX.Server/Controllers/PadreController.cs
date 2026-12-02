@@ -1,8 +1,7 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
-using UDX.BD.Datos;
+using UDX.Repositorio.Repositorios;
 using UDX.Shared.DTOs;
 
 namespace UDX.Server.Controllers
@@ -12,15 +11,15 @@ namespace UDX.Server.Controllers
     [Authorize(Roles = "PARENT")]
     public class PadreController : ControllerBase
     {
-        private readonly AppDbContext _context;
+        private readonly IPadreRepositorio _repositorio;
 
-        public PadreController(AppDbContext context)
+        public PadreController(IPadreRepositorio repositorio)
         {
-            _context = context;
+            _repositorio = repositorio;
         }
 
         [HttpGet("perfil")]
-        public IActionResult ObtenerPerfil()
+        public async Task<IActionResult> ObtenerPerfil()
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
@@ -29,10 +28,7 @@ namespace UDX.Server.Controllers
 
             int id = int.Parse(userId);
 
-            var perfil = _context.PerfilesPadres
-                .Include(p => p.User)
-                .Include(p => p.Hijo)
-                .FirstOrDefault(p => p.UserId == id);
+            var perfil = await _repositorio.SelectByUserIdConDetalleAsync(id);
 
             if (perfil == null)
                 return NotFound("No se encontró el perfil del padre.");
@@ -51,7 +47,7 @@ namespace UDX.Server.Controllers
         }
 
         [HttpPut("perfil")]
-        public IActionResult ActualizarPerfil(PerfilPadreDTO dto)
+        public async Task<IActionResult> ActualizarPerfil(PerfilPadreDTO dto)
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
@@ -60,21 +56,10 @@ namespace UDX.Server.Controllers
 
             int id = int.Parse(userId);
 
-            var perfil = _context.PerfilesPadres
-                .Include(p => p.User)
-                .Include(p => p.Hijo)
-                .FirstOrDefault(p => p.UserId == id);
+            var actualizado = await _repositorio.ActualizarPerfilAsync(id, dto);
 
-            if (perfil == null)
+            if (!actualizado)
                 return NotFound("No se encontró el perfil del padre.");
-
-            perfil.User.Name = dto.Nombre;
-            perfil.User.Phone = dto.Telefono;
-            perfil.Location = dto.Ciudad;
-            perfil.Hijo.Name = dto.Hijo;
-            perfil.Hijo.Grade = dto.Grado;
-
-            _context.SaveChanges();
 
             return Ok();
         }
@@ -89,10 +74,9 @@ namespace UDX.Server.Controllers
 
             int id = int.Parse(userId);
 
-            var usuario = _context.Usuarios
-                .FirstOrDefault(u => u.Id == id);
+            var existeUsuario = await _repositorio.ExisteUsuarioAsync(id);
 
-            if (usuario == null)
+            if (!existeUsuario)
                 return NotFound("No se encontró el usuario.");
 
             if (foto == null || foto.Length == 0)
@@ -117,19 +101,17 @@ namespace UDX.Server.Controllers
                 await foto.CopyToAsync(stream);
             }
 
-            usuario.FotoPerfil = $"/uploads/perfiles/{nombreArchivo}";
-
-            _context.SaveChanges();
+            var rutaFoto = $"/uploads/perfiles/{nombreArchivo}";
+            await _repositorio.ActualizarFotoPerfilAsync(id, rutaFoto);
 
             return Ok(new
             {
-                FotoPerfil = usuario.FotoPerfil
+                FotoPerfil = rutaFoto
             });
         }
 
-
         [HttpDelete("cuenta")]
-        public IActionResult EliminarCuenta()
+        public async Task<IActionResult> EliminarCuenta()
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
@@ -138,31 +120,10 @@ namespace UDX.Server.Controllers
 
             int id = int.Parse(userId);
 
-            var usuario = _context.Usuarios
-                .FirstOrDefault(u => u.Id == id);
+            var eliminada = await _repositorio.EliminarCuentaAsync(id);
 
-            if (usuario == null)
+            if (!eliminada)
                 return NotFound("No se encontró el usuario.");
-
-            var perfil = _context.PerfilesPadres
-                .FirstOrDefault(p => p.UserId == id);
-
-            if (perfil != null)
-            {
-                _context.PerfilesPadres.Remove(perfil);
-            }
-
-            var hijo = _context.Hijos
-                .FirstOrDefault(h => h.ParentId == id);
-
-            if (hijo != null)
-            {
-                _context.Hijos.Remove(hijo);
-            }
-
-            _context.Usuarios.Remove(usuario);
-
-            _context.SaveChanges();
 
             return Ok("Cuenta eliminada correctamente.");
         }

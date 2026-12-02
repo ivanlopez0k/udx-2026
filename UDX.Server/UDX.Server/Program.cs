@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using UDX.BD.Datos;
+using UDX.Repositorio.Repositorios;
 using UDX.Server.Authorization;
 using UDX.Server.Client.Pages;
 using UDX.Server.Client.Services;
@@ -17,6 +18,13 @@ var builder = WebApplication.CreateBuilder(args);
 string connectionString = builder.Configuration.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("No existe la conexion con la bd.");
 
 builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString));
+
+builder.Services.AddScoped(typeof(IRepositorio<>), typeof(Repositorio<>));
+builder.Services.AddScoped<IMateriaRepositorio, MateriaRepositorio>();
+builder.Services.AddScoped<IPadreRepositorio, PadreRepositorio>();
+builder.Services.AddScoped<IResenaRepositorio, ResenaRepositorio>();
+builder.Services.AddScoped<IClaseAgendadaRepositorio, ClaseAgendadaRepositorio>();
+builder.Services.AddScoped<IContenidoRepositorio, ContenidoRepositorio>();
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped(sp =>
