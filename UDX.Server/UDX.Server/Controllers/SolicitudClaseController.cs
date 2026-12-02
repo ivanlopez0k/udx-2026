@@ -1,9 +1,8 @@
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
-using UDX.BD.Datos;
 using UDX.BD.Datos.Entity;
+using UDX.Repositorio.Repositorios;
 using UDX.Shared.DTOs;
 
 namespace UDX.Server.Controllers;
@@ -12,11 +11,11 @@ namespace UDX.Server.Controllers;
 [Route("api/[controller]")]
 public class SolicitudClaseController : ControllerBase
 {
-    private readonly AppDbContext _context;
+    private readonly ISolicitudClaseRepositorio _repositorio;
 
-    public SolicitudClaseController(AppDbContext context)
+    public SolicitudClaseController(ISolicitudClaseRepositorio repositorio)
     {
-        _context = context;
+        _repositorio = repositorio;
     }
 
     // POST: api/SolicitudClase (solo PADRE puede crear)
@@ -40,8 +39,7 @@ public class SolicitudClaseController : ControllerBase
         var userId = int.Parse(
             User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var parent = await _context.PerfilesPadres
-            .FirstOrDefaultAsync(p => p.Id == dto.ParentId);
+        var parent = await _repositorio.ObtenerPerfilPadrePorIdAsync(dto.ParentId);
 
         if (parent == null)
             return BadRequest("No se encontró el perfil del padre.");
@@ -49,34 +47,26 @@ public class SolicitudClaseController : ControllerBase
         if (parent.UserId != userId)
             return StatusCode(StatusCodes.Status403Forbidden, "No podés crear solicitudes para otro padre.");
 
-        var docente = await _context.PerfilesDocentes
-            .FindAsync(dto.DocenteId);
+        var docente = await _repositorio.ObtenerPerfilDocentePorIdAsync(dto.DocenteId);
 
         if (docente == null)
             return BadRequest("No se encontró el perfil del docente.");
 
         // El docente debe tener al menos una academia activa.
-        var tieneAcademiaActiva = await _context.DocentesAcademias
-            .AnyAsync(da =>
-                da.TeacherId == dto.DocenteId &&
-                da.IsActive &&
-                da.Academy != null &&
-                da.Academy.IsActive);
+        var tieneAcademiaActiva = await _repositorio.TieneAcademiaActivaAsync(dto.DocenteId);
 
         if (!tieneAcademiaActiva)
             return BadRequest("El docente no tiene ninguna academia activa.");
 
-        var materia = await _context.Materias
-            .FindAsync(dto.MateriaId);
+        var existeMateria = await _repositorio.ExisteMateriaAsync(dto.MateriaId);
 
-        if (materia == null)
+        if (!existeMateria)
             return BadRequest("No se encontró la materia.");
 
-        var ofertaMateria = await _context.DocentesMaterias
-            .FirstOrDefaultAsync(dm =>
-                dm.TeacherId == dto.DocenteId &&
-                dm.MateriaId == dto.MateriaId &&
-                dm.Level == dto.Level);
+        var ofertaMateria = await _repositorio.ObtenerOfertaMateriaAsync(
+            dto.DocenteId,
+            dto.MateriaId,
+            dto.Level);
 
         if (ofertaMateria == null)
             return BadRequest("El docente no ofrece esta materia en el nivel seleccionado.");
@@ -106,10 +96,9 @@ public class SolicitudClaseController : ControllerBase
             AcademyId = null
         };
 
-        _context.SolicitudesClases.Add(solicitud);
-        await _context.SaveChangesAsync();
+        await _repositorio.Insert(solicitud);
 
-        var result = await ObtenerSolicitudDTO(solicitud.Id);
+        var result = await _repositorio.ObtenerDTOPorIdAsync(solicitud.Id);
 
         return CreatedAtAction(
             nameof(GetById),
@@ -117,7 +106,6 @@ public class SolicitudClaseController : ControllerBase
             result);
     }
 
-    // GET: api/SolicitudClase/docente/{docenteId}?status=PENDING
     // GET: api/SolicitudClase/docente/{docenteId}?status=PENDING
     [Authorize(Roles = "TEACHER")]
     [HttpGet("docente/{docenteId:int}")]
@@ -128,9 +116,7 @@ public class SolicitudClaseController : ControllerBase
         var userId = int.Parse(
             User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var perfil = await _context.PerfilesDocentes
-            .AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == docenteId);
+        var perfil = await _repositorio.ObtenerPerfilDocentePorIdAsync(docenteId);
 
         if (perfil == null)
             return NotFound("No se encontró el perfil del docente.");
@@ -138,16 +124,14 @@ public class SolicitudClaseController : ControllerBase
         if (perfil.UserId != userId)
             return StatusCode(StatusCodes.Status403Forbidden, "No podés ver solicitudes de otro docente.");
 
-        var query = _context.SolicitudesClases
-            .AsNoTracking()
-            .Where(s => s.DocenteId == docenteId);
+        SolicitudClase.Stat? statusFilter = null;
 
         if (!string.IsNullOrEmpty(status))
         {
             if (Enum.TryParse<SolicitudClase.Stat>(
-                status, true, out var statusFilter))
+                status, true, out var parsedStatus))
             {
-                query = query.Where(s => s.Status == statusFilter);
+                statusFilter = parsedStatus;
             }
             else
             {
@@ -156,36 +140,7 @@ public class SolicitudClaseController : ControllerBase
             }
         }
 
-        var result = await query
-            .OrderByDescending(s => s.RequestedAt)
-            .Select(s => new SolicitudClaseDTO
-            {
-                Id = s.Id,
-                Status = s.Status.ToString(),
-                RequestedAt = s.RequestedAt,
-                Schedule = s.Schedule,
-                Duration = s.Duration,
-                Notes = s.Notes,
-                Message = s.Message,
-                Modalidad = s.Modalidad.ToString(),
-
-                ParentId = s.ParentId,
-                ParentName = s.Parent.User.Name,
-
-                DocenteId = s.DocenteId,
-                DocenteName = s.Docente.User.Name,
-
-                AcademyId = s.AcademyId,
-                AcademyName = s.Academy != null
-                    ? s.Academy.Name
-                    : "",
-
-                MateriaId = s.MateriaId,
-                MateriaName = s.Materia.Name,
-
-                Level = s.Level
-            })
-            .ToListAsync();
+        var result = await _repositorio.ListarPorDocenteAsync(docenteId, statusFilter);
 
         return Ok(result);
     }
@@ -198,41 +153,12 @@ public class SolicitudClaseController : ControllerBase
         var userId = int.Parse(
             User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var perfil = await _context.PerfilesPadres
-            .FirstOrDefaultAsync(p => p.UserId == userId);
+        var perfil = await _repositorio.ObtenerPerfilPadrePorUserIdAsync(userId);
 
         if (perfil == null)
             return NotFound("No se encontró el perfil del padre.");
 
-        var solicitudes = await _context.SolicitudesClases
-            .Include(s => s.Parent).ThenInclude(p => p.User)
-            .Include(s => s.Docente).ThenInclude(d => d.User)
-            .Include(s => s.Academy)
-            .Include(s => s.Materia)
-            .Where(s => s.ParentId == perfil.Id)
-            .OrderByDescending(s => s.RequestedAt)
-            .ToListAsync();
-
-        var result = solicitudes.Select(s => new SolicitudClaseDTO
-        {
-            Id = s.Id,
-            Status = s.Status.ToString(),
-            RequestedAt = s.RequestedAt,
-            Schedule = s.Schedule,
-            Duration = s.Duration,
-            Notes = s.Notes,
-            Message = s.Message,
-            Modalidad = s.Modalidad.ToString(),
-            ParentId = s.ParentId,
-            ParentName = s.Parent?.User?.Name ?? "",
-            DocenteId = s.DocenteId,
-            DocenteName = s.Docente?.User?.Name ?? "",
-            AcademyId = s.AcademyId,
-            AcademyName = s.Academy?.Name ?? "",
-            MateriaId = s.MateriaId,
-            MateriaName = s.Materia?.Name ?? "",
-            Level = s.Level
-        }).ToList();
+        var result = await _repositorio.ListarPorPadreAsync(perfil.Id);
 
         return Ok(result);
     }
@@ -245,10 +171,7 @@ public class SolicitudClaseController : ControllerBase
         var userId = int.Parse(
             User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var solicitud = await _context.SolicitudesClases
-            .Include(s => s.Parent)
-            .Include(s => s.Docente)
-            .FirstOrDefaultAsync(s => s.Id == id);
+        var solicitud = await _repositorio.ObtenerConDetallePorIdAsync(id);
 
         if (solicitud == null)
             return NotFound();
@@ -259,7 +182,26 @@ public class SolicitudClaseController : ControllerBase
         if (!esPadre && !esDocente)
             return Forbid();
 
-        var dto = await ObtenerSolicitudDTO(id);
+        var dto = new SolicitudClaseDTO
+        {
+            Id = solicitud.Id,
+            Status = solicitud.Status.ToString(),
+            RequestedAt = solicitud.RequestedAt,
+            Schedule = solicitud.Schedule,
+            Duration = solicitud.Duration,
+            Notes = solicitud.Notes,
+            Message = solicitud.Message,
+            Modalidad = solicitud.Modalidad.ToString(),
+            ParentId = solicitud.ParentId,
+            ParentName = solicitud.Parent?.User?.Name ?? "",
+            DocenteId = solicitud.DocenteId,
+            DocenteName = solicitud.Docente?.User?.Name ?? "",
+            AcademyId = solicitud.AcademyId,
+            AcademyName = solicitud.Academy?.Name ?? "",
+            MateriaId = solicitud.MateriaId,
+            MateriaName = solicitud.Materia?.Name ?? "",
+            Level = solicitud.Level
+        };
 
         return Ok(dto);
     }
@@ -274,12 +216,7 @@ public class SolicitudClaseController : ControllerBase
         var userId = int.Parse(
             User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var solicitud = await _context.SolicitudesClases
-            .Include(s => s.Parent).ThenInclude(p => p.User)
-            .Include(s => s.Docente).ThenInclude(d => d.User)
-            .Include(s => s.Academy)
-            .Include(s => s.Materia)
-            .FirstOrDefaultAsync(s => s.Id == id);
+        var solicitud = await _repositorio.ObtenerConDetallePorIdAsync(id);
 
         if (solicitud == null)
             return NotFound("No se encontró la solicitud.");
@@ -305,32 +242,23 @@ public class SolicitudClaseController : ControllerBase
                 return BadRequest(
                     "Debés seleccionar una academia para aceptar la solicitud.");
 
-            var academia = await _context.Academias
-                .FirstOrDefaultAsync(a =>
-                    a.Id == dto.AcademyId.Value &&
-                    a.IsActive);
+            var academia = await _repositorio.ObtenerAcademiaActivaPorIdAsync(dto.AcademyId.Value);
 
             if (academia == null)
                 return BadRequest("La academia no existe o está inactiva.");
 
-            var perteneceAcademia = await _context.DocentesAcademias
-                .AnyAsync(da =>
-                    da.TeacherId == solicitud.DocenteId &&
-                    da.AcademyId == dto.AcademyId.Value &&
-                    da.IsActive);
+            var perteneceAcademia = await _repositorio.PerteneceAAcademiaActivaAsync(
+                solicitud.DocenteId,
+                dto.AcademyId.Value);
 
             if (!perteneceAcademia)
                 return BadRequest(
                     "No pertenecés a esa academia o tu vínculo está inactivo.");
 
-            solicitud.AcademyId = academia.Id;
-            solicitud.Academy = academia;
-
-            var ofertaMateria = await _context.DocentesMaterias
-                .FirstOrDefaultAsync(dm =>
-                    dm.TeacherId == solicitud.DocenteId &&
-                    dm.MateriaId == solicitud.MateriaId &&
-                    dm.Level == solicitud.Level);
+            var ofertaMateria = await _repositorio.ObtenerOfertaMateriaAsync(
+                solicitud.DocenteId,
+                solicitud.MateriaId,
+                solicitud.Level);
 
             if (ofertaMateria == null)
                 return BadRequest(
@@ -353,54 +281,15 @@ public class SolicitudClaseController : ControllerBase
                 ContentId = null
             };
 
-            _context.ClasesAgendadas.Add(clase);
+            await _repositorio.AceptarSolicitudAsync(solicitud.Id, academia.Id, clase);
         }
         else
         {
-            solicitud.AcademyId = null;
-            solicitud.Academy = null;
+            await _repositorio.RechazarSolicitudAsync(solicitud.Id);
         }
 
-        solicitud.Status = nuevoEstado;
-
-        await _context.SaveChangesAsync();
-
-        var result = await ObtenerSolicitudDTO(solicitud.Id);
+        var result = await _repositorio.ObtenerDTOPorIdAsync(solicitud.Id);
 
         return Ok(result);
-    }
-
-    private async Task<SolicitudClaseDTO?> ObtenerSolicitudDTO(int id)
-    {
-        var s = await _context.SolicitudesClases
-            .Include(s => s.Parent).ThenInclude(p => p.User)
-            .Include(s => s.Docente).ThenInclude(d => d.User)
-            .Include(s => s.Academy)
-            .Include(s => s.Materia)
-            .FirstOrDefaultAsync(s => s.Id == id);
-
-        if (s == null)
-            return null;
-
-        return new SolicitudClaseDTO
-        {
-            Id = s.Id,
-            Status = s.Status.ToString(),
-            RequestedAt = s.RequestedAt,
-            Schedule = s.Schedule,
-            Duration = s.Duration,
-            Notes = s.Notes,
-            Message = s.Message,
-            Modalidad = s.Modalidad.ToString(),
-            ParentId = s.ParentId,
-            ParentName = s.Parent?.User?.Name ?? "",
-            DocenteId = s.DocenteId,
-            DocenteName = s.Docente?.User?.Name ?? "",
-            AcademyId = s.AcademyId,
-            AcademyName = s.Academy?.Name ?? "",
-            MateriaId = s.MateriaId,
-            MateriaName = s.Materia?.Name ?? "",
-            Level = s.Level
-        };
     }
 }

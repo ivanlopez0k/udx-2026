@@ -1,8 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using UDX.BD.Datos;
+using UDX.Repositorio.Repositorios;
 using UDX.Shared.DTOs;
 
 namespace UDX.Server.Controllers
@@ -11,11 +10,11 @@ namespace UDX.Server.Controllers
     [Route("api/[controller]")]
     public class PerfilDocenteController : ControllerBase
     {
-        private readonly AppDbContext _context;
+        private readonly IDocenteRepositorio _repositorio;
 
-        public PerfilDocenteController(AppDbContext context)
+        public PerfilDocenteController(IDocenteRepositorio repositorio)
         {
-            _context = context;
+            _repositorio = repositorio;
         }
 
         [HttpPost("ubicacion")]
@@ -24,8 +23,7 @@ namespace UDX.Server.Controllers
         {
             int userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-            var perfil = await _context.PerfilesDocentes
-                .FirstOrDefaultAsync(p => p.UserId == userId);
+            var perfil = await _repositorio.ObtenerPorUserIdAsync(userId);
 
             if (perfil == null)
             {
@@ -38,19 +36,18 @@ namespace UDX.Server.Controllers
             }
 
             perfil.Location = dto.Location;
-            await _context.SaveChangesAsync();
+            await _repositorio.Update(perfil);
 
             return Ok(new { perfil.Id, perfil.Location });
         }
 
-[HttpPut("ubicacion")]
+        [HttpPut("ubicacion")]
         [Authorize(Policy = "PerfilDocenteOnly")]
         public async Task<IActionResult> EditarUbicacion(CargarUbicacionDTO dto)
         {
             int userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-            var perfil = await _context.PerfilesDocentes
-                .FirstOrDefaultAsync(p => p.UserId == userId);
+            var perfil = await _repositorio.ObtenerPorUserIdAsync(userId);
 
             if (perfil == null)
             {
@@ -58,19 +55,18 @@ namespace UDX.Server.Controllers
             }
 
             perfil.Location = dto.Location;
-            await _context.SaveChangesAsync();
+            await _repositorio.Update(perfil);
 
             return Ok(new { perfil.Id, perfil.Location });
         }
-        
+
         [HttpPut("precio")]
         [Authorize(Policy = "PerfilDocenteOnly")]
         public async Task<IActionResult> EditarPrecio(EditarPrecioDTO dto)
         {
             int userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-            var perfil = await _context.PerfilesDocentes
-                .FirstOrDefaultAsync(p => p.UserId == userId);
+            var perfil = await _repositorio.ObtenerPorUserIdAsync(userId);
 
             if (perfil == null)
             {
@@ -78,7 +74,7 @@ namespace UDX.Server.Controllers
             }
 
             perfil.HourlyRate = dto.HourlyRate;
-            await _context.SaveChangesAsync();
+            await _repositorio.Update(perfil);
 
             return Ok(new { perfil.Id, perfil.HourlyRate });
         }

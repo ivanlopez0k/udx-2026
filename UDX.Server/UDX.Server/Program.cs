@@ -25,6 +25,10 @@ builder.Services.AddScoped<IPadreRepositorio, PadreRepositorio>();
 builder.Services.AddScoped<IResenaRepositorio, ResenaRepositorio>();
 builder.Services.AddScoped<IClaseAgendadaRepositorio, ClaseAgendadaRepositorio>();
 builder.Services.AddScoped<IContenidoRepositorio, ContenidoRepositorio>();
+builder.Services.AddScoped<ISolicitudClaseRepositorio, SolicitudClaseRepositorio>();
+builder.Services.AddScoped<IAcademiaRepositorio, AcademiaRepositorio>();
+builder.Services.AddScoped<IDocenteRepositorio, DocenteRepositorio>();
+builder.Services.AddScoped<IUsuarioRepositorio, UsuarioRepositorio>();
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped(sp =>

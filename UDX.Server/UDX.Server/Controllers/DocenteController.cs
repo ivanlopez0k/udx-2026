@@ -1,9 +1,9 @@
-﻿using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 using UDX.BD.Datos.Entity;
+using UDX.Repositorio.Repositorios;
 using UDX.Shared.DTOs;
-using UDX.BD.Datos;
 
 namespace UDX.Server.Controllers;
 
@@ -11,10 +11,11 @@ namespace UDX.Server.Controllers;
 [Route("api/[controller]")]
 public class DocenteController : ControllerBase
 {
-    private readonly AppDbContext _context;
-    public DocenteController(AppDbContext context)
+    private readonly IDocenteRepositorio _repositorio;
+
+    public DocenteController(IDocenteRepositorio repositorio)
     {
-        _context = context;
+        _repositorio = repositorio;
     }
 
     [HttpGet("buscar")]
@@ -34,108 +35,26 @@ public class DocenteController : ControllerBase
         pageSize = Math.Min(pageSize, 50);
         if (page < 1) page = 1;
 
-        var query = _context.PerfilesDocentes
-            .Include(p => p.User)
-            .AsQueryable();
+        var resultado = await _repositorio.BuscarAsync(
+            materia,
+            ubicacion,
+            minPrecio,
+            maxPrecio,
+            minRating,
+            maxRating,
+            soloVerificados,
+            disponibilidad,
+            orden,
+            page,
+            pageSize);
 
-        if (!string.IsNullOrEmpty(materia))
-        {
-            query = query.Where(p => p.DocentesMaterias.Any(dm =>
-                dm.Materia.Name.ToLower().Contains(materia.ToLower())));
-        }
-
-        if (!string.IsNullOrEmpty(ubicacion))
-        {
-            query = query.Where(p => p.Location.ToLower().Contains(ubicacion.ToLower()));
-        }
-
-        if (minPrecio.HasValue)
-        {
-            query = query.Where(p => p.HourlyRate >= minPrecio.Value);
-        }
-
-        if (maxPrecio.HasValue)
-        {
-            query = query.Where(p => p.HourlyRate <= maxPrecio.Value);
-        }
-
-        if (minRating.HasValue)
-        {
-            query = query.Where(p => p.RatingAvg >= minRating.Value);
-        }
-
-        if (maxRating.HasValue)
-        {
-            query = query.Where(p => p.RatingAvg <= maxRating.Value);
-        }
-
-        if (soloVerificados == true)
-        {
-            query = query.Where(p => p.Verified);
-        }
-
-        if (!string.IsNullOrEmpty(disponibilidad))
-        {
-            query = query.Where(p => p.Availability.ToLower().Contains(disponibilidad.ToLower()));
-        }
-
-        query = orden?.ToLower() switch
-        {
-            "precio" => query.OrderBy(p => p.HourlyRate),
-            "nombre" => query.OrderBy(p => p.User.Name),
-            _ => query.OrderByDescending(p => p.RatingAvg)
-        };
-
-        var total = await query.CountAsync();
-
-
-        var items = await query
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .Select(p => new DocenteDTO
-            {
-                Id = p.Id,
-                Nombre = p.User.Name,
-                Foto = p.ProfileImage,
-                Location = p.Location,
-                HourlyRate = p.HourlyRate,
-                RatingAvg = p.RatingAvg,
-                RatingCount = p.RatinCount,
-                Verified = p.Verified,
-                Availability = p.Availability,
-                Materias = p.DocentesMaterias
-                    .Select(dm => dm.Materia.Name)
-                    .ToList()
-            })
-            .ToListAsync();
-
-        return Ok(new BusquedaDocenteResponseDTO
-        {
-            Items = items,
-            Total = total,
-            Page = page,
-            PageSize = pageSize
-        });
+        return Ok(resultado);
     }
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<DocenteDetalleDTO>> GetById(int id)
     {
-        var perfil = await _context.PerfilesDocentes
-            .Include(p => p.User)
-            .Include(p => p.DocentesMaterias)
-                .ThenInclude(dm => dm.Materia)
-            .Include(p => p.DocentesAcademias)
-                .ThenInclude(da => da.Academy)
-            .FirstOrDefaultAsync(p => p.Id == id);
-
-        perfil ??= await _context.PerfilesDocentes
-            .Include(p => p.User)
-            .Include(p => p.DocentesMaterias)
-                .ThenInclude(dm => dm.Materia)
-            .Include(p => p.DocentesAcademias)
-                .ThenInclude(da => da.Academy)
-            .FirstOrDefaultAsync(p => p.UserId == id);
+        var perfil = await _repositorio.ObtenerDetallePorIdOUsuarioIdAsync(id);
 
         if (perfil == null)
             return NotFound();
@@ -167,15 +86,15 @@ public class DocenteController : ControllerBase
             Foto = perfil.ProfileImage,
 
             Materias = perfil.DocentesMaterias?
-    .Select(dm => new MateriaDetalleDTO
-    {
-        Id = dm.MateriaId,
-        Name = dm.Materia?.Name,
-        Grade = dm.Materia?.Grade,
-        Category = dm.Materia?.Category,
-        Level = dm.Level,
-        HourlyRate = dm.HourlyRate
-    }).ToList() ?? new List<MateriaDetalleDTO>()
+                .Select(dm => new MateriaDetalleDTO
+                {
+                    Id = dm.MateriaId,
+                    Name = dm.Materia?.Name,
+                    Grade = dm.Materia?.Grade,
+                    Category = dm.Materia?.Category,
+                    Level = dm.Level,
+                    HourlyRate = dm.HourlyRate
+                }).ToList() ?? new List<MateriaDetalleDTO>()
         };
 
         return Ok(resultado);
@@ -186,15 +105,9 @@ public class DocenteController : ControllerBase
     public async Task<IActionResult> ObtenerPerfil()
     {
         var userId = int.Parse(
-            User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
+            User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-
-
-        var perfil = await _context.PerfilesDocentes
-            .Include(p => p.User)
-            .FirstOrDefaultAsync(p => p.UserId == userId);
-
-
+        var perfil = await _repositorio.ObtenerPorUserIdConUsuarioAsync(userId);
 
         if (perfil == null)
             return NotFound("No se encontró el perfil docente.");
@@ -221,13 +134,9 @@ public class DocenteController : ControllerBase
     public async Task<IActionResult> ObtenerMateriasPerfil()
     {
         var userId = int.Parse(
-            User.FindFirst(
-                System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
+            User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var perfil = await _context.PerfilesDocentes
-            .Include(p => p.DocentesMaterias)
-                .ThenInclude(dm => dm.Materia)
-            .FirstOrDefaultAsync(p => p.UserId == userId);
+        var perfil = await _repositorio.ObtenerPorUserIdConMateriasAsync(userId);
 
         if (perfil == null)
             return NotFound("No se encontró el perfil docente.");
@@ -244,57 +153,23 @@ public class DocenteController : ControllerBase
         return Ok(materias);
     }
 
-
     [Authorize(Roles = "TEACHER")]
     [HttpGet("perfil/academias")]
     public async Task<IActionResult> ObtenerAcademiasPerfil()
     {
         var userId = int.Parse(
-            User.FindFirst(
-                System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
+            User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var perfil = await _context.PerfilesDocentes
-            .FirstOrDefaultAsync(p => p.UserId == userId);
+        var perfil = await _repositorio.ObtenerPorUserIdAsync(userId);
 
         if (perfil == null)
             return NotFound("No se encontró el perfil docente.");
 
-        // Academias oficiales donde el docente tiene una membresía activa.
-        var academiasExternas = await _context.DocentesAcademias
-            .Where(da =>
-                da.TeacherId == perfil.Id &&
-                da.IsActive &&
-                da.Academy != null &&
-                da.Academy.IsActive)
-            .Select(da => new AcademiaResumenDTO
-            {
-                Id = da.Academy.Id,
-                Name = da.Academy.Name
-            })
-            .ToListAsync();
-
-        // Academia personal del docente, si existe y está activa.
-        var academiaPersonal = await _context.Academias
-            .Where(a =>
-                a.ResponsableId == userId &&
-                a.IsPersonal &&
-                a.IsActive)
-            .Select(a => new AcademiaResumenDTO
-            {
-                Id = a.Id,
-                Name = a.Name
-            })
-            .ToListAsync();
-
-        var academias = academiasExternas
-            .Concat(academiaPersonal)
-            .GroupBy(a => a.Id)
-            .Select(g => g.First())
-            .OrderBy(a => a.Name)
-            .ToList();
+        var academias = await _repositorio.ObtenerAcademiasDelDocenteAsync(perfil.Id, userId);
 
         return Ok(academias);
     }
+
     [Authorize(Roles = "TEACHER")]
     [HttpPost("perfil/materias")]
     public async Task<IActionResult> AgregarMateriaPerfil(
@@ -310,20 +185,16 @@ public class DocenteController : ControllerBase
             return BadRequest("El precio no puede ser negativo.");
 
         var userId = int.Parse(
-            User.FindFirst(
-                System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
+            User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var perfil = await _context.PerfilesDocentes
-            .Include(p => p.DocentesMaterias)
-            .FirstOrDefaultAsync(p => p.UserId == userId);
+        var perfil = await _repositorio.ObtenerPorUserIdConMateriasAsync(userId);
 
         if (perfil == null)
             return NotFound("No se encontró el perfil docente.");
 
-        var materia = await _context.Materias
-            .FirstOrDefaultAsync(m => m.Id == dto.MateriaId);
+        var existeMateria = await _repositorio.ExisteMateriaAsync(dto.MateriaId);
 
-        if (materia == null)
+        if (!existeMateria)
             return NotFound("La materia seleccionada no existe.");
 
         var yaExiste = perfil.DocentesMaterias.Any(
@@ -336,14 +207,12 @@ public class DocenteController : ControllerBase
         var docenteMateria = new DocenteMateria
         {
             TeacherId = perfil.Id,
-            MateriaId = materia.Id,
+            MateriaId = dto.MateriaId,
             Level = dto.Nivel,
             HourlyRate = dto.PrecioPorHora
         };
 
-        _context.Set<DocenteMateria>().Add(docenteMateria);
-
-        await _context.SaveChangesAsync();
+        await _repositorio.AgregarMateriaAsync(docenteMateria);
 
         return Ok("Materia agregada correctamente a tu perfil.");
     }
@@ -355,30 +224,20 @@ public class DocenteController : ControllerBase
         [FromQuery] string nivel)
     {
         var userId = int.Parse(
-            User.FindFirst(
-                System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
+            User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var perfil = await _context.PerfilesDocentes
-            .FirstOrDefaultAsync(p => p.UserId == userId);
+        var perfil = await _repositorio.ObtenerPorUserIdAsync(userId);
 
         if (perfil == null)
             return NotFound("No se encontró el perfil docente.");
 
-        var docenteMateria = await _context.DocentesMaterias
-            .FirstOrDefaultAsync(dm =>
-                dm.TeacherId == perfil.Id &&
-                dm.MateriaId == materiaId &&
-                dm.Level == nivel);
+        var eliminado = await _repositorio.EliminarMateriaAsync(perfil.Id, materiaId, nivel);
 
-        if (docenteMateria == null)
+        if (!eliminado)
             return NotFound("La materia no está asociada a tu perfil.");
-
-        _context.DocentesMaterias.Remove(docenteMateria);
-        await _context.SaveChangesAsync();
 
         return NoContent();
     }
-
 
     [Authorize(Roles = "TEACHER")]
     [HttpPost("foto")]
@@ -398,10 +257,9 @@ public class DocenteController : ControllerBase
             return BadRequest("Formato de imagen no permitido.");
 
         var userId = int.Parse(
-            User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
+            User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var perfil = await _context.PerfilesDocentes
-            .FirstOrDefaultAsync(p => p.UserId == userId);
+        var perfil = await _repositorio.ObtenerPorUserIdAsync(userId);
 
         if (perfil == null)
             return NotFound("No se encontró el perfil docente.");
@@ -414,7 +272,6 @@ public class DocenteController : ControllerBase
 
         if (!Directory.Exists(carpeta))
             Directory.CreateDirectory(carpeta);
-
 
         if (!string.IsNullOrEmpty(perfil.ProfileImage))
         {
@@ -436,7 +293,6 @@ public class DocenteController : ControllerBase
 
         var ruta = Path.Combine(carpeta, nombreArchivo);
 
-
         using (var stream = new FileStream(ruta, FileMode.Create))
         {
             await foto.CopyToAsync(stream);
@@ -444,7 +300,7 @@ public class DocenteController : ControllerBase
 
         perfil.ProfileImage = $"/uploads/perfiles/{nombreArchivo}";
 
-        await _context.SaveChangesAsync();
+        await _repositorio.Update(perfil);
 
         return Ok(new
         {
@@ -452,15 +308,15 @@ public class DocenteController : ControllerBase
             foto = perfil.ProfileImage
         });
     }
+
     [Authorize(Roles = "TEACHER")]
     [HttpGet("foto")]
     public async Task<IActionResult> ObtenerFoto()
     {
         var userId = int.Parse(
-            User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
+            User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var perfil = await _context.PerfilesDocentes
-            .FirstOrDefaultAsync(p => p.UserId == userId);
+        var perfil = await _repositorio.ObtenerPorUserIdAsync(userId);
 
         if (perfil == null)
             return NotFound("No se encontró el perfil docente.");
@@ -470,30 +326,19 @@ public class DocenteController : ControllerBase
             foto = perfil.ProfileImage
         });
     }
+
     [Authorize(Roles = "TEACHER")]
     [HttpPut("perfil")]
     public async Task<IActionResult> ActualizarPerfil(
-    ActualizarPerfilDocenteDTO dto)
+        ActualizarPerfilDocenteDTO dto)
     {
         var userId = int.Parse(
-            User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
+            User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var perfil = await _context.PerfilesDocentes
-            .Include(p => p.User)
-            .FirstOrDefaultAsync(p => p.UserId == userId);
+        var actualizado = await _repositorio.ActualizarPerfilAsync(userId, dto);
 
-        if (perfil == null)
+        if (!actualizado)
             return NotFound("No se encontró el perfil docente.");
-
-        perfil.User.Name = dto.Nombre;
-        perfil.User.Phone = dto.Telefono;
-
-        perfil.Credentials = dto.Credenciales;
-        perfil.HourlyRate = dto.PrecioPorHora;
-        perfil.Location = dto.Ubicacion;
-        perfil.Availability = dto.Disponibilidad;
-
-        await _context.SaveChangesAsync();
 
         return Ok("Perfil actualizado correctamente.");
     }
@@ -507,25 +352,20 @@ public class DocenteController : ControllerBase
             return BadRequest("El precio no puede ser negativo.");
 
         var userId = int.Parse(
-            User.FindFirst(
-                System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
+            User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var perfil = await _context.PerfilesDocentes
-            .Include(p => p.DocentesMaterias)
-            .FirstOrDefaultAsync(p => p.UserId == userId);
+        var perfil = await _repositorio.ObtenerPorUserIdAsync(userId);
 
         if (perfil == null)
             return NotFound("No se encontró el perfil docente.");
 
-        var docenteMateria = perfil.DocentesMaterias
-            .FirstOrDefault(dm => dm.MateriaId == dto.MateriaId);
+        var actualizado = await _repositorio.ActualizarPrecioMateriaAsync(
+            perfil.Id,
+            dto.MateriaId,
+            dto.HourlyRate);
 
-        if (docenteMateria == null)
+        if (!actualizado)
             return NotFound("No tenés esa materia asociada a tu perfil.");
-
-        docenteMateria.HourlyRate = dto.HourlyRate;
-
-        await _context.SaveChangesAsync();
 
         return Ok("Precio de la materia actualizado correctamente.");
     }
@@ -535,49 +375,14 @@ public class DocenteController : ControllerBase
     public async Task<IActionResult> EliminarCuenta()
     {
         var userId = int.Parse(
-            User.FindFirst(
-                System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
+            User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var usuario = await _context.Usuarios
-            .FirstOrDefaultAsync(u => u.Id == userId);
+        var eliminada = await _repositorio.EliminarCuentaAsync(userId);
 
-        if (usuario == null)
+        if (!eliminada)
             return NotFound("No se encontró el usuario.");
 
-        var perfil = await _context.PerfilesDocentes
-            .FirstOrDefaultAsync(p => p.UserId == userId);
-
-        if (perfil != null)
-        {
-            var membresias = await _context.DocentesAcademias
-                .Where(da => da.TeacherId == perfil.Id)
-                .ToListAsync();
-
-            _context.DocentesAcademias.RemoveRange(membresias);
-            _context.PerfilesDocentes.Remove(perfil);
-        }
-
-        // Solo se borra la academia personal; las oficiales donde era responsable quedan sin responsable
-        var academias = await _context.Academias
-            .Where(a => a.ResponsableId == userId)
-            .ToListAsync();
-
-        foreach (var academia in academias)
-        {
-            if (academia.IsPersonal)
-                _context.Academias.Remove(academia);
-            else
-                academia.ResponsableId = null;
-        }
-
-        _context.Usuarios.Remove(usuario);
-
-        await _context.SaveChangesAsync();
-
         return Ok("Cuenta eliminada correctamente.");
-
-
-
     }
 
     // POST: api/Docente/academia (unirse a una academia oficial con código)
@@ -589,19 +394,16 @@ public class DocenteController : ControllerBase
             return BadRequest("El código es obligatorio.");
 
         var userId = int.Parse(
-            User.FindFirst(
-                System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
+            User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var perfil = await _context.PerfilesDocentes
-            .FirstOrDefaultAsync(p => p.UserId == userId);
+        var perfil = await _repositorio.ObtenerPorUserIdAsync(userId);
 
         if (perfil == null)
             return NotFound("No se encontró el perfil docente.");
 
         var codigo = dto.Code.Trim().ToUpper();
 
-        var academia = await _context.Academias
-            .FirstOrDefaultAsync(a => a.Code.ToUpper() == codigo);
+        var academia = await _repositorio.ObtenerAcademiaPorCodigoAsync(codigo);
 
         if (academia == null)
             return BadRequest("Código de academia no válido.");
@@ -609,34 +411,12 @@ public class DocenteController : ControllerBase
         if (academia.IsPersonal)
             return BadRequest("No podés unirte a una academia personal.");
 
-        var membresia = await _context.DocentesAcademias
-            .FirstOrDefaultAsync(da => da.TeacherId == perfil.Id && da.AcademyId == academia.Id);
+        var membresia = await _repositorio.ObtenerMembresiaAcademiaAsync(perfil.Id, academia.Id);
 
         if (membresia != null && membresia.IsActive)
             return BadRequest("Ya sos miembro activo de esta academia.");
 
-        if (membresia != null)
-        {
-            // Reactivar la membresía existente en vez de crear otra fila
-            membresia.IsActive = true;
-            membresia.LeftAt = null;
-        }
-        else
-        {
-            _context.DocentesAcademias.Add(new DocenteAcademia
-            {
-                TeacherId = perfil.Id,
-                AcademyId = academia.Id,
-                JoinedAt = DateTime.UtcNow,
-                IsActive = true
-            });
-        }
-
-        // Si la academia estaba inactiva (sin miembros), se reactiva al entrar alguien
-        if (!academia.IsActive)
-            academia.IsActive = true;
-
-        await _context.SaveChangesAsync();
+        await _repositorio.UnirseOReactivarAcademiaAsync(perfil.Id, academia.Id);
 
         return Ok(new
         {

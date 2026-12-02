@@ -1,17 +1,16 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.EntityFrameworkCore;
-using UDX.BD.Datos;
+using UDX.Repositorio.Repositorios;
 
 namespace UDX.Server.Authorization
 {
     public class PerfilDocenteHandler : AuthorizationHandler<PerfilDocenteRequirement>
     {
-        private readonly AppDbContext _context;
+        private readonly IDocenteRepositorio _repositorio;
 
-        public PerfilDocenteHandler(AppDbContext context)
+        public PerfilDocenteHandler(IDocenteRepositorio repositorio)
         {
-            _context = context;
+            _repositorio = repositorio;
         }
 
         protected override async Task HandleRequirementAsync(
@@ -25,8 +24,7 @@ namespace UDX.Server.Authorization
                 return;
             }
 
-            bool tienePerfilDocente = await _context.PerfilesDocentes
-                .AnyAsync(p => p.UserId == userId);
+            bool tienePerfilDocente = await _repositorio.ExistePorUserIdAsync(userId);
 
             if (tienePerfilDocente)
             {
