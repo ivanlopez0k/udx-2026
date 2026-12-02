@@ -1,6 +1,6 @@
 @page "/academias/{id:int}/docentes"
 
-@inject HttpClient Http
+@inject IHttpService Http
 @inject NavigationManager Navigation
 @using UDX.Shared.DTOs
 
@@ -116,19 +116,18 @@
         try
         {
             // Primero obtener la academia para saber su nombre y código
-            var academia = await Http.GetFromJsonAsync<AcademiaDTO>($"api/Academia/{id}");
-            if (academia != null)
+            var respAcademia = await Http.GetAsync<AcademiaDTO>($"api/Academia/{id}");
+            if (!respAcademia.Error && respAcademia.Respuesta != null)
             {
-                NombreAcademia = academia.Name;
-                CodigoAcademia = academia.Code;
+                NombreAcademia = respAcademia.Respuesta.Name;
+                CodigoAcademia = respAcademia.Respuesta.Code;
             }
 
             // Luego obtener los docentes
-            docentes = await Http.GetFromJsonAsync<List<DocenteAcademiaDTO>>($"api/Academia/{id}/docentes") ?? new List<DocenteAcademiaDTO>();
-        }
-        catch
-        {
-            docentes = new List<DocenteAcademiaDTO>();
+            var respDocentes = await Http.GetAsync<List<DocenteAcademiaDTO>>($"api/Academia/{id}/docentes");
+            docentes = !respDocentes.Error && respDocentes.Respuesta != null
+                ? respDocentes.Respuesta
+                : new List<DocenteAcademiaDTO>();
         }
         finally
         {

@@ -8,6 +8,7 @@ using UDX.Server.Authorization;
 using UDX.Server.Client.Pages;
 using UDX.Server.Client.Services;
 using UDX.Server.Components;
+using UDX.Servicios.ServicioHTTP;
 using Microsoft.OpenApi;
 using Microsoft.AspNetCore.Authorization;
 using UDX.Server.Client.Services;
@@ -40,6 +41,7 @@ builder.Services.AddScoped(sp =>
         : "http://localhost";
     return new HttpClient { BaseAddress = new Uri(baseAddress) };
 });
+builder.Services.AddScoped<IHttpService, HttpService>();
 
 builder.Services.AddControllers();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

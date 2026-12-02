@@ -1,6 +1,6 @@
 @page "/materias"
 @rendermode @(new InteractiveWebAssemblyRenderMode(prerender: false))
-@inject HttpClient Http
+@inject IHttpService Http
 
 <PageTitle>Materias - UDX</PageTitle>
 
@@ -66,11 +66,18 @@
     {
         try
         {
-            var todas = await Http.GetFromJsonAsync<List<MateriaDto>>("/api/Materia");
-            materias = todas?
-                .DistinctBy(m => m.Name)
-                .OrderBy(m => m.Name)
-                .ToList();
+            var resp = await Http.GetAsync<List<MateriaDto>>("/api/Materia");
+            if (resp.Error)
+            {
+                error = !string.IsNullOrWhiteSpace(resp.CuerpoError) ? resp.CuerpoError : resp.Mensaje;
+            }
+            else
+            {
+                materias = resp.Respuesta?
+                    .DistinctBy(m => m.Name)
+                    .OrderBy(m => m.Name)
+                    .ToList();
+            }
         }
         catch (Exception ex)
         {

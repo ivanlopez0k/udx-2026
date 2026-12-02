@@ -1,7 +1,6 @@
 @page "/profesores"
 @using UDX.Shared.DTOs
-@using System.Net.Http.Json
-@inject HttpClient Http
+@inject IHttpService Http
 @inject NavigationManager Navigation
 
 <PageTitle>Profesores disponibles</PageTitle>
@@ -356,11 +355,18 @@
                 : "";
 
             var respuesta =
-                await Http.GetFromJsonAsync<ProfesoresPaginadosDto>(
+                await Http.GetAsync<ProfesoresPaginadosDto>(
                     $"api/Docente/buscar{queryString}"
                 );
 
-            profesores = respuesta?.Items ?? new List<ProfesorDto>();
+            if (respuesta.Error)
+            {
+                mensajeError = "No se pudieron cargar los profesores.";
+            }
+            else
+            {
+                profesores = respuesta.Respuesta?.Items ?? new List<ProfesorDto>();
+            }
         }
         catch (Exception)
         {

@@ -1,6 +1,6 @@
 @page "/academias"
 
-@inject HttpClient Http
+@inject IHttpService Http
 @using UDX.Shared.DTOs
 
 <PageTitle>Academias Oficiales | UDX</PageTitle>
@@ -96,11 +96,10 @@
     {
         try
         {
-            academias = await Http.GetFromJsonAsync<List<AcademiaDTO>>("api/Academia") ?? new List<AcademiaDTO>();
-        }
-        catch
-        {
-            academias = new List<AcademiaDTO>();
+            var resp = await Http.GetAsync<List<AcademiaDTO>>("api/Academia");
+            academias = !resp.Error && resp.Respuesta != null
+                ? resp.Respuesta
+                : new List<AcademiaDTO>();
         }
         finally
         {

@@ -1,6 +1,5 @@
 @using UDX.Shared.DTOs
-@using System.Net.Http.Json
-@inject HttpClient Http
+@inject IHttpService Http
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
 
@@ -95,45 +94,46 @@
             Password = password
         };
 
-        var respuesta = await Http.PostAsJsonAsync(
+        var respuesta = await Http.PostAsync<object, LoginResponseDTO>(
             "api/Auth/login",
             datos);
 
-        if (respuesta.IsSuccessStatusCode)
+        if (!respuesta.Error)
         {
-            var resultado = await respuesta.Content
-                .ReadFromJsonAsync<LoginResponseDTO>();
+            var resultado = respuesta.Respuesta;
 
-           if (resultado != null)
-{
-    await JS.InvokeVoidAsync(
-        "localStorage.setItem",
-        "token",
-        resultado.Token);
+            if (resultado != null)
+            {
+                await JS.InvokeVoidAsync(
+                    "localStorage.setItem",
+                    "token",
+                    resultado.Token);
 
-    await JS.InvokeVoidAsync(
-        "localStorage.setItem",
-        "name",
-        resultado.Name);
+                await JS.InvokeVoidAsync(
+                    "localStorage.setItem",
+                    "name",
+                    resultado.Name);
 
-    await JS.InvokeVoidAsync(
-        "localStorage.setItem",
-        "role",
-        resultado.Role.ToString());
+                await JS.InvokeVoidAsync(
+                    "localStorage.setItem",
+                    "role",
+                    resultado.Role.ToString());
 
-    LimpiarFormulario();
+                LimpiarFormulario();
 
-    await JS.InvokeVoidAsync(
-        "cerrarLoginModal");
+                await JS.InvokeVoidAsync(
+                    "cerrarLoginModal");
 
-    Navigation.NavigateTo(
-        Navigation.Uri,
-        forceLoad: true);
-}
+                Navigation.NavigateTo(
+                    Navigation.Uri,
+                    forceLoad: true);
+            }
         }
         else
         {
-            mensaje = await respuesta.Content.ReadAsStringAsync();
+            mensaje = !string.IsNullOrWhiteSpace(respuesta.CuerpoError)
+                ? respuesta.CuerpoError
+                : (respuesta.Mensaje ?? "");
         }
     }
 

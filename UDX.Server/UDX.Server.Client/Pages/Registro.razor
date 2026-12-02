@@ -1,7 +1,6 @@
 @page "/registro"
 @layout EmptyLayout
-@using System.Net.Http.Json
-@inject HttpClient Http
+@inject IHttpService Http
 @inject NavigationManager Navigation
 
 <PageTitle>Crear Cuenta | UDX</PageTitle>
@@ -245,12 +244,16 @@
                 AcademyCode = (rolSeleccionado == 1 && !string.IsNullOrWhiteSpace(codigoAcademia)) ? codigoAcademia.Trim() : null
             };
 
-            var respuesta = await Http.PostAsJsonAsync("api/Auth/register", registro);
+            var respuesta = await Http.PostAsync("api/Auth/register", registro);
 
-            if (respuesta.IsSuccessStatusCode)
+            if (!respuesta.Error)
             {
                 registroExitoso = true;
                 mensaje = "¡Cuenta creada exitosamente! Ahora podés iniciar sesión.";
+            }
+            else if (respuesta.Response == null)
+            {
+                mensaje = "Error de conexión con el servidor: " + respuesta.Mensaje;
             }
             else if (respuesta.StatusCode == System.Net.HttpStatusCode.Conflict)
             {
@@ -258,7 +261,7 @@
             }
             else
             {
-                var error = await respuesta.Content.ReadAsStringAsync();
+                var error = respuesta.CuerpoError;
                 mensaje = !string.IsNullOrWhiteSpace(error) ? error : "Ocurrió un error al crear la cuenta.";
             }
         }
