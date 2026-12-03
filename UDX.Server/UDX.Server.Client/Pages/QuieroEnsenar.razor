@@ -1,7 +1,6 @@
 @page "/quiero-ensenar"
 @using System.ComponentModel.DataAnnotations
-@using System.Net.Http.Json
-@inject HttpClient Http
+@inject IHttpService Http
 
 <PageTitle>Quiero Enseñar | UDX</PageTitle>
 
@@ -143,20 +142,24 @@
     {
         try
         {
-            materiasDisponibles = await Http.GetFromJsonAsync<List<MateriaFormulario>>("api/Materia") ?? new List<MateriaFormulario>();
-        }
-        catch
-        {
-            // Fallback default subjects if API is empty
-            materiasDisponibles = new List<MateriaFormulario>
+            var resp = await Http.GetAsync<List<MateriaFormulario>>("api/Materia");
+            if (!resp.Error)
             {
-                new MateriaFormulario { Id = 1, Name = "Matemáticas Primaria", Grade = "1° a 7° Grado", Precio = 7500 },
-                new MateriaFormulario { Id = 2, Name = "Prácticas del Lenguaje / Lectoescritura", Grade = "1° a 7° Grado", Precio = 7000 },
-                new MateriaFormulario { Id = 3, Name = "Ciencias Naturales", Grade = "3° a 7° Grado", Precio = 6500 },
-                new MateriaFormulario { Id = 4, Name = "Ciencias Sociales", Grade = "3° a 7° Grado", Precio = 6500 },
-                new MateriaFormulario { Id = 5, Name = "Inglés Primaria Inicial", Grade = "1° a 7° Grado", Precio = 7500 },
-                new MateriaFormulario { Id = 6, Name = "Apoyo Escolar Integral y Tareas", Grade = "Todos los Grados", Precio = 7000 }
-            };
+                materiasDisponibles = resp.Respuesta ?? new List<MateriaFormulario>();
+            }
+            else
+            {
+                // Fallback default subjects if API is empty
+                materiasDisponibles = new List<MateriaFormulario>
+                {
+                    new MateriaFormulario { Id = 1, Name = "Matemáticas Primaria", Grade = "1° a 7° Grado", Precio = 7500 },
+                    new MateriaFormulario { Id = 2, Name = "Prácticas del Lenguaje / Lectoescritura", Grade = "1° a 7° Grado", Precio = 7000 },
+                    new MateriaFormulario { Id = 3, Name = "Ciencias Naturales", Grade = "3° a 7° Grado", Precio = 6500 },
+                    new MateriaFormulario { Id = 4, Name = "Ciencias Sociales", Grade = "3° a 7° Grado", Precio = 6500 },
+                    new MateriaFormulario { Id = 5, Name = "Inglés Primaria Inicial", Grade = "1° a 7° Grado", Precio = 7500 },
+                    new MateriaFormulario { Id = 6, Name = "Apoyo Escolar Integral y Tareas", Grade = "Todos los Grados", Precio = 7000 }
+                };
+            }
         }
         finally
         {
@@ -210,9 +213,9 @@
 
         try
         {
-            var respuesta = await Http.PostAsJsonAsync("api/Auth/registro-docente", dto);
+            var respuesta = await Http.PostAsync("api/Auth/registro-docente", dto);
 
-            if (respuesta.IsSuccessStatusCode)
+            if (!respuesta.Error)
             {
                 mensajeExito = "Tu cuenta docente se creó correctamente. Ya podés iniciar sesión para configurar tu perfil.";
                 formulario = new FormularioDocente();
@@ -222,15 +225,15 @@
                     materia.Precio = 7000;
                 }
             }
+            else if (respuesta.Response == null)
+            {
+                errorMaterias = "Ocurrió un problema de conexión al registrar. Por favor, intentá nuevamente en unos minutos.";
+            }
             else
             {
-                var detalle = await respuesta.Content.ReadAsStringAsync();
+                var detalle = respuesta.CuerpoError;
                 errorMaterias = string.IsNullOrWhiteSpace(detalle) ? "No se pudo registrar el docente." : detalle;
             }
-        }
-        catch (HttpRequestException)
-        {
-            errorMaterias = "Ocurrió un problema de conexión al registrar. Por favor, intentá nuevamente en unos minutos.";
         }
         finally
         {

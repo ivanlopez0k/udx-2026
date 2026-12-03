@@ -1,14 +1,13 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
-using System.Linq;
 using System.Security.Claims;
 using System.Text;
-using UDX.BD.Datos;
 using UDX.BD.Datos.Entity;
+using UDX.Repositorio.Repositorios;
 using UDX.Server.DTOs;
+using UDX.Shared.DTOs;
 
 namespace UDX.Server.Controllers
 {
@@ -16,24 +15,23 @@ namespace UDX.Server.Controllers
     [Route("api/[controller]")]
     public class AuthController : ControllerBase
     {
-        private readonly AppDbContext _context;
+        private readonly IUsuarioRepositorio _repositorio;
         private readonly IConfiguration _configuration;
 
         public AuthController(
-            AppDbContext context,
+            IUsuarioRepositorio repositorio,
             IConfiguration configuration)
         {
-            _context = context;
+            _repositorio = repositorio;
             _configuration = configuration;
         }
 
         [HttpPost("register")]
-        public IActionResult Register(RegisterDTO dto)
+        public async Task<IActionResult> Register(RegisterDTO dto)
         {
             var email = dto.Email.Trim().ToLower();
 
-            bool existe = _context.Usuarios
-                .Any(u => u.Email.ToLower() == email);
+            bool existe = await _repositorio.ExisteEmailAsync(email);
 
             if (existe)
             {
@@ -55,8 +53,7 @@ namespace UDX.Server.Controllers
             {
                 var codigo = dto.AcademyCode.Trim().ToUpper();
 
-                academiaOficial = _context.Academias
-                    .FirstOrDefault(a => a.Code.ToUpper() == codigo && !a.IsPersonal);
+                academiaOficial = await _repositorio.ObtenerAcademiaOficialPorCodigoAsync(codigo);
 
                 if (academiaOficial == null)
                 {
@@ -74,123 +71,21 @@ namespace UDX.Server.Controllers
                 CreatedAt = DateTime.UtcNow
             };
 
-            _context.Usuarios.Add(usuario);
-            _context.SaveChanges();
+            string? codigoAcademia = role == Usuario.Rol.TEACHER || role == Usuario.Rol.ACADEMY
+                ? GenerateAcademyCode()
+                : null;
 
-            if (role == Usuario.Rol.TEACHER)
-            {
-                // Todo docente tiene siempre su academia personal.
-                var academiaPersonal = new Academia
-                {
-                    Name = $"{dto.Name} Academy",
-                    Description = "",
-                    Code = GenerateAcademyCode(),
-                    CreatedAt = DateTime.UtcNow,
-                    IsPersonal = true,
-                    IsActive = true,
-                    ResponsableId = usuario.Id
-                };
-
-                _context.Academias.Add(academiaPersonal);
-                _context.SaveChanges();
-
-                var perfil = new PerfilDocente
-                {
-                    UserId = usuario.Id,
-                    Credentials = "",
-                    HourlyRate = 0,
-                    Location = "",
-                    RatingAvg = 0,
-                    RatinCount = 0,
-                    Availability = "",
-                    Verified = false,
-                    ProfileImage = ""
-                };
-
-                _context.PerfilesDocentes.Add(perfil);
-                _context.SaveChanges();
-
-                _context.DocentesAcademias.Add(new DocenteAcademia
-                {
-                    TeacherId = perfil.Id,
-                    AcademyId = academiaPersonal.Id,
-                    JoinedAt = DateTime.UtcNow,
-                    IsActive = true
-                });
-
-                if (academiaOficial != null)
-                {
-                    _context.DocentesAcademias.Add(new DocenteAcademia
-                    {
-                        TeacherId = perfil.Id,
-                        AcademyId = academiaOficial.Id,
-                        JoinedAt = DateTime.UtcNow,
-                        IsActive = true
-                    });
-
-                    // Si la academia estaba inactiva (sin miembros), se reactiva al entrar alguien.
-                    if (!academiaOficial.IsActive)
-                    {
-                        academiaOficial.IsActive = true;
-                    }
-                }
-
-                _context.SaveChanges();
-            }
-            else if (role == Usuario.Rol.ACADEMY)
-            {
-                // La cuenta ACADEMY es responsable de una academia oficial; no tiene PerfilDocente.
-                var academia = new Academia
-                {
-                    Name = dto.Name,
-                    Description = "",
-                    Code = GenerateAcademyCode(),
-                    CreatedAt = DateTime.UtcNow,
-                    IsPersonal = false,
-                    IsActive = true,
-                    Email = email,
-                    Phone = dto.Phone,
-                    ResponsableId = usuario.Id
-                };
-
-                _context.Academias.Add(academia);
-                _context.SaveChanges();
-            }
-            else if (role == Usuario.Rol.PARENT)
-            {
-                var hijo = new Hijo
-                {
-                    Name = "",
-                    Grade = "",
-                    ParentId = usuario.Id
-                };
-
-                _context.Hijos.Add(hijo);
-                _context.SaveChanges();
-
-                var perfil = new PerfilPadre
-                {
-                    UserId = usuario.Id,
-                    HijoId = hijo.Id,
-                    Location = "",
-                    Verified = false
-                };
-
-                _context.PerfilesPadres.Add(perfil);
-
-                _context.SaveChanges();
-            }
+            await _repositorio.RegistrarUsuarioAsync(usuario, academiaOficial?.Id, codigoAcademia);
 
             return Ok(usuario);
         }
 
         [HttpPost("login")]
-        public IActionResult Login(LoginDTO dto)
+        public async Task<IActionResult> Login(LoginDTO dto)
         {
             var email = dto.Email.Trim().ToLower();
 
-            var usuario = _context.Usuarios
-                .FirstOrDefault(u => u.Email.ToLower() == email);
+            var usuario = await _repositorio.ObtenerPorEmailAsync(email);
 
             if (usuario == null)
             {
@@ -293,13 +188,12 @@ namespace UDX.Server.Controllers
                 .WriteToken(token);
         }
 
-
         [HttpPost("registro-docente")]
-        public IActionResult RegistrarDocente(RegistroDocenteDTO dto)
+        public async Task<IActionResult> RegistrarDocente(RegistroDocenteDTO dto)
         {
             var email = dto.Email.Trim().ToLowerInvariant();
 
-            if (_context.Usuarios.Any(u => u.Email.ToLower() == email))
+            if (await _repositorio.ExisteEmailAsync(email))
             {
                 return BadRequest("Ya existe un usuario con ese correo electrónico.");
             }
@@ -338,17 +232,12 @@ namespace UDX.Server.Controllers
                 .Distinct()
                 .ToList();
 
-            var materiasExistentes = _context.Materias
-                .Where(m => idsMaterias.Contains(m.Id))
-                .Select(m => m.Id)
-                .ToList();
+            var materiasExistentes = await _repositorio.ObtenerIdsMateriasExistentesAsync(idsMaterias);
 
             if (materiasExistentes.Count != idsMaterias.Count)
             {
                 return BadRequest("Una o más materias no existen.");
             }
-
-            using var transaction = _context.Database.BeginTransaction();
 
             try
             {
@@ -362,59 +251,11 @@ namespace UDX.Server.Controllers
                     CreatedAt = DateTime.UtcNow
                 };
 
-                _context.Usuarios.Add(usuario);
-                _context.SaveChanges();
-
-                var academiaPersonal = new Academia
-                {
-                    Name = $"{usuario.Name} Academy",
-                    Description = "",
-                    Code = GenerateAcademyCode(),
-                    CreatedAt = DateTime.UtcNow,
-                    IsPersonal = true,
-                    IsActive = true,
-                    ResponsableId = usuario.Id
-                };
-
-                _context.Academias.Add(academiaPersonal);
-
-                var perfil = new PerfilDocente
-                {
-                    UserId = usuario.Id,
-                    Credentials = "",
-                    HourlyRate = 0,
-                    Location = dto.Zona.Trim(),
-                    RatingAvg = 0,
-                    RatinCount = 0,
-                    Availability = "",
-                    Verified = false,
-                    ProfileImage = ""
-                };
-
-                _context.PerfilesDocentes.Add(perfil);
-                _context.SaveChanges();
-
-                _context.DocentesAcademias.Add(new DocenteAcademia
-                {
-                    TeacherId = perfil.Id,
-                    AcademyId = academiaPersonal.Id,
-                    JoinedAt = DateTime.UtcNow,
-                    IsActive = true
-                });
-
-                foreach (var materia in dto.Materias)
-                {
-                    _context.DocentesMaterias.Add(new DocenteMateria
-                    {
-                        TeacherId = perfil.Id,
-                        MateriaId = materia.MateriaId,
-                        Level = materia.Nivel.Trim(),
-                        HourlyRate = materia.PrecioPorHora
-                    });
-                }
-
-                _context.SaveChanges();
-                transaction.Commit();
+                var perfil = await _repositorio.RegistrarDocenteConTransaccionAsync(
+                    usuario,
+                    dto.Zona.Trim(),
+                    GenerateAcademyCode(),
+                    dto.Materias);
 
                 return Ok(new
                 {
@@ -427,12 +268,10 @@ namespace UDX.Server.Controllers
             }
             catch
             {
-                transaction.Rollback();
                 return StatusCode(
                     500,
                     "No se pudo completar el registro docente. No se guardaron los cambios.");
             }
         }
-
     }
 }

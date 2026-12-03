@@ -1,5 +1,4 @@
-@using System.Net.Http.Json
-@inject HttpClient Http
+@inject IHttpService Http
 
 <div class="modal fade" id="registerModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
@@ -217,50 +216,48 @@
             : null
         };
 
-        try
+        var response = await Http.PostAsync(
+            "api/Auth/register",
+            registro);
+
+        if (!response.Error)
         {
-            var response = await Http.PostAsJsonAsync(
-                "api/Auth/register",
-                registro);
+            registroExitoso = true;
+            mensaje = "✅ Cuenta creada correctamente.";
 
-            if (response.IsSuccessStatusCode)
-            {
-                registroExitoso = true;
-                mensaje = "✅ Cuenta creada correctamente.";
+            LimpiarFormulario();
 
-                LimpiarFormulario();
-
-                return;
-            }
-
-            if (response.StatusCode ==
-                System.Net.HttpStatusCode.Conflict)
-            {
-                mensaje = "❌ Ese email ya está registrado.";
-                return;
-            }
-
-            if (response.StatusCode ==
-                System.Net.HttpStatusCode.BadRequest)
-            {
-                var error =
-                    await response.Content.ReadAsStringAsync();
-
-                mensaje = string.IsNullOrWhiteSpace(error)
-                    ? "❌ Los datos ingresados no son válidos."
-                    : $"❌ {error}";
-
-                return;
-            }
-
-            mensaje =
-                $"❌ No se pudo crear la cuenta. Código: {(int)response.StatusCode}";
+            return;
         }
-        catch
+
+        if (response.StatusCode == null)
         {
             mensaje =
                 "❌ No se pudo conectar con el servidor.";
+            return;
         }
+
+        if (response.StatusCode ==
+            System.Net.HttpStatusCode.Conflict)
+        {
+            mensaje = "❌ Ese email ya está registrado.";
+            return;
+        }
+
+        if (response.StatusCode ==
+            System.Net.HttpStatusCode.BadRequest)
+        {
+            var error = response.CuerpoError;
+
+            mensaje = string.IsNullOrWhiteSpace(error)
+                ? "❌ Los datos ingresados no son válidos."
+                : $"❌ {error}";
+
+            return;
+        }
+
+        mensaje =
+            $"❌ No se pudo crear la cuenta. Código: {(int)response.StatusCode}";
     }
 
     private void LimpiarFormulario()

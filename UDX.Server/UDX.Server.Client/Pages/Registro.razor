@@ -1,7 +1,6 @@
 @page "/registro"
 @layout EmptyLayout
-@using System.Net.Http.Json
-@inject HttpClient Http
+@inject IHttpService Http
 @inject NavigationManager Navigation
 
 <PageTitle>Crear Cuenta | UDX</PageTitle>
@@ -92,7 +91,7 @@
                                 <span class="role-icon">🧑‍🏫</span>
                                 <span class="role-title">Profesor Particular</span>
                             </div>
-                            <div class="role-option-card @(rolSeleccionado == 2 ? "active" : "")" @onclick="() => rolSeleccionado = 2">
+                            <div class="role-option-card @(rolSeleccionado == 3 ? "active" : "")" @onclick="() => rolSeleccionado = 3">
                                 <span class="role-icon">🏢</span>
                                 <span class="role-title">Academia / Instituto</span>
                             </div>
@@ -203,7 +202,7 @@
 </div>
 
 @code {
-    private int rolSeleccionado = 0; // 0 = PARENT, 1 = TEACHER, 2 = ACADEMY
+    private int rolSeleccionado = 0; // 0 = PARENT, 1 = TEACHER, 3 = ACADEMY
     private string nombre = "";
     private string email = "";
     private string telefono = "";
@@ -245,12 +244,16 @@
                 AcademyCode = (rolSeleccionado == 1 && !string.IsNullOrWhiteSpace(codigoAcademia)) ? codigoAcademia.Trim() : null
             };
 
-            var respuesta = await Http.PostAsJsonAsync("api/Auth/register", registro);
+            var respuesta = await Http.PostAsync("api/Auth/register", registro);
 
-            if (respuesta.IsSuccessStatusCode)
+            if (!respuesta.Error)
             {
                 registroExitoso = true;
                 mensaje = "¡Cuenta creada exitosamente! Ahora podés iniciar sesión.";
+            }
+            else if (respuesta.Response == null)
+            {
+                mensaje = "Error de conexión con el servidor: " + respuesta.Mensaje;
             }
             else if (respuesta.StatusCode == System.Net.HttpStatusCode.Conflict)
             {
@@ -258,7 +261,7 @@
             }
             else
             {
-                var error = await respuesta.Content.ReadAsStringAsync();
+                var error = respuesta.CuerpoError;
                 mensaje = !string.IsNullOrWhiteSpace(error) ? error : "Ocurrió un error al crear la cuenta.";
             }
         }

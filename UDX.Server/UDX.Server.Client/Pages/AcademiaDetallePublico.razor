@@ -1,5 +1,5 @@
 @inject NavigationManager Navigation
-@using UDX.Server.Client.Models
+@using UDX.Shared.DTOs
 
 <div class="academia-detalle">
     <div class="section-head" style="margin-bottom: 3rem;">
@@ -104,6 +104,6 @@
 
 @code {
     [Parameter]
-    public AcademiaDto Academia { get; set; } = new();
+    public AcademiaDTO Academia { get; set; } = new();
 
 }

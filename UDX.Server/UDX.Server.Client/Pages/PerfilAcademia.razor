@@ -1,11 +1,10 @@
 @page "/perfil-academia"
 @using Microsoft.AspNetCore.Components.Forms
 @using System.Net.Http.Headers
-@using System.Net.Http.Json
 @using UDX.Server.Client.Services
 @layout MainLayout
 
-@inject HttpClient Http
+@inject IHttpService Http
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
 @inject ProfilePhotoStateService PhotoState
@@ -333,10 +332,7 @@ else
 
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, "api/Academia/mia");
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-            var respuesta = await Http.SendAsync(request);
+            var respuesta = await Http.GetAsync<AcademiaRespuesta>("api/Academia/mia", token);
 
             if (respuesta.StatusCode == System.Net.HttpStatusCode.Unauthorized ||
                 respuesta.StatusCode == System.Net.HttpStatusCode.Forbidden ||
@@ -346,13 +342,13 @@ else
                 return;
             }
 
-            if (!respuesta.IsSuccessStatusCode)
+            if (respuesta.Error)
             {
                 CargarDemo();
                 return;
             }
 
-            academia = await respuesta.Content.ReadFromJsonAsync<AcademiaRespuesta>();
+            academia = respuesta.Respuesta;
 
             if (academia != null)
             {
@@ -447,15 +443,9 @@ else
             Email = email
         };
 
-        using var request = new HttpRequestMessage(HttpMethod.Put, $"api/Academia/{academia.Id}")
-        {
-            Content = JsonContent.Create(datos)
-        };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var respuesta = await Http.PutAsync($"api/Academia/{academia.Id}", datos, token);
 
-        var respuesta = await Http.SendAsync(request);
-
-        if (!respuesta.IsSuccessStatusCode)
+        if (respuesta.Error)
         {
             mensaje = "No se pudieron guardar los cambios.";
             guardadoCorrectamente = false;
@@ -499,15 +489,9 @@ else
             PricePerCourse = precioPorCurso
         };
 
-        using var request = new HttpRequestMessage(HttpMethod.Put, $"api/Academia/{academia.Id}/precios")
-        {
-            Content = JsonContent.Create(datos)
-        };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var respuesta = await Http.PutAsync($"api/Academia/{academia.Id}/precios", datos, token);
 
-        var respuesta = await Http.SendAsync(request);
-
-        if (!respuesta.IsSuccessStatusCode)
+        if (respuesta.Error)
         {
             mensajePrecios = "No se pudieron guardar las tarifas.";
             guardadoPreciosCorrecto = false;
@@ -565,18 +549,15 @@ else
             using var contenido = new MultipartFormDataContent();
             contenido.Add(archivo, "foto", fotoSeleccionada.Name);
 
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"api/Academia/{academia.Id}/foto") { Content = contenido };
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            var respuesta = await Http.PostMultipartAsync<RespuestaFoto>($"api/Academia/{academia.Id}/foto", contenido, token);
 
-            var respuesta = await Http.SendAsync(request);
-
-            if (!respuesta.IsSuccessStatusCode)
+            if (respuesta.Error)
             {
                 mensajeFoto = "No se pudo subir la foto.";
                 return;
             }
 
-            var resultado = await respuesta.Content.ReadFromJsonAsync<RespuestaFoto>();
+            var resultado = respuesta.Respuesta;
             if (resultado != null && !string.IsNullOrWhiteSpace(resultado.foto))
             {
                 fotoUrl = resultado.foto;
@@ -633,12 +614,9 @@ else
             return;
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Delete, $"api/Academia/{academia.Id}/cuenta");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var respuesta = await Http.DeleteAsync($"api/Academia/{academia.Id}/cuenta", token);
 
-        var respuesta = await Http.SendAsync(request);
-
-        if (!respuesta.IsSuccessStatusCode)
+        if (respuesta.Error)
         {
             mensaje = "No se pudo eliminar la cuenta.";
             mostrarConfirmacionEliminar = false;

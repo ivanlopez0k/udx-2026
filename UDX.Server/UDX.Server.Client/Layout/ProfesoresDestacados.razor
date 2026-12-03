@@ -1,6 +1,5 @@
 @using UDX.Shared.DTOs
-@using System.Net.Http.Json
-@inject HttpClient Http
+@inject IHttpService Http
 
 <!-- Featured Teachers -->
 <section class="section-pad">
@@ -174,17 +173,10 @@
 
     protected override async Task OnInitializedAsync()
     {
-        try
+        var res = await Http.GetAsync<ProfesoresPaginadosDto>("api/Docente/buscar?limite=3");
+        if (!res.Error && res.Respuesta?.Items != null && res.Respuesta.Items.Count > 0)
         {
-            var res = await Http.GetFromJsonAsync<ProfesoresPaginadosDto>("api/Docente/buscar?limite=3");
-            if (res?.Items != null && res.Items.Count > 0)
-            {
-                docentesReales = res.Items;
-            }
-        }
-        catch
-        {
-            // Silent fallback to curated
+            docentesReales = res.Respuesta.Items;
         }
     }
 }

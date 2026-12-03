@@ -1,8 +1,6 @@
 ﻿@page "/profesores/{Id:int}"
-@using System.Net.Http.Json
-@using System.Net.Http.Headers
 @using UDX.Shared.DTOs
-@inject HttpClient Http
+@inject IHttpService Http
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 
@@ -407,7 +405,7 @@ else if (docente != null)
 
         try
         {
-            using var respuesta = await Http.GetAsync($"api/Docente/{Id}");
+            var respuesta = await Http.GetAsync<DocenteDetalleDTO>($"api/Docente/{Id}");
 
             if (respuesta.StatusCode == System.Net.HttpStatusCode.NotFound)
             {
@@ -415,10 +413,13 @@ else if (docente != null)
                 return;
             }
 
-            respuesta.EnsureSuccessStatusCode();
+            if (respuesta.Error)
+            {
+                error = "No se pudo consultar el docente.";
+                return;
+            }
 
-            docente = await respuesta.Content
-                .ReadFromJsonAsync<DocenteDetalleDTO>();
+            docente = respuesta.Respuesta;
 
             if (docente == null)
             {
@@ -429,13 +430,9 @@ else if (docente != null)
                 await CargarResenasAsync();
             }
         }
-        catch (HttpRequestException)
+        catch (Exception)
         {
             error = "No se pudo consultar el docente.";
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            error = "La respuesta del servidor no tiene el formato esperado.";
         }
         finally
         {
@@ -449,9 +446,12 @@ else if (docente != null)
 
         try
         {
-            var token = await JS.InvokeAsync<string>(
+            var token = await JS.InvokeAsync<string?>(
                 "localStorage.getItem",
-                "token");
+                "token")
+                ?? await JS.InvokeAsync<string?>(
+                    "localStorage.getItem",
+                    "udx_token");
 
             if (string.IsNullOrWhiteSpace(token))
             {
@@ -459,14 +459,9 @@ else if (docente != null)
                 return;
             }
 
-            Http.DefaultRequestHeaders.Authorization =
-                new System.Net.Http.Headers.AuthenticationHeaderValue(
-                    "Bearer",
-                    token);
-
             error = "Consultando perfil de padre...";
 
-            var respuesta = await Http.GetAsync("api/Padre/perfil");
+            var respuesta = await Http.GetAsync<PerfilPadreDTO>("api/Padre/perfil", token);
 
             if (respuesta.StatusCode == System.Net.HttpStatusCode.Unauthorized ||
                 respuesta.StatusCode == System.Net.HttpStatusCode.Forbidden)
@@ -475,14 +470,15 @@ else if (docente != null)
                 return;
             }
 
-            if (!respuesta.IsSuccessStatusCode)
+            if (respuesta.Error)
             {
-                error = $"Error al consultar el perfil. Código: {(int)respuesta.StatusCode}";
+                error = respuesta.StatusCode.HasValue
+                    ? $"Error al consultar el perfil. Código: {(int)respuesta.StatusCode.Value}"
+                    : $"Error al verificar la cuenta: {respuesta.Mensaje}";
                 return;
             }
 
-            var perfil = await respuesta.Content
-                .ReadFromJsonAsync<PerfilPadreDTO>();
+            var perfil = respuesta.Respuesta;
 
             if (perfil == null)
             {
@@ -578,6 +574,15 @@ else if (docente != null)
 
         try
         {
+            var token = await JS.InvokeAsync<string?>("localStorage.getItem", "token")
+                        ?? await JS.InvokeAsync<string?>("localStorage.getItem", "udx_token");
+
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                mensajeFormulario = "No se encontró el token. Debés iniciar sesión.";
+                return;
+            }
+
             var dto = new CrearSolicitudDTO
             {
                 ParentId = parentId,
@@ -594,22 +599,25 @@ else if (docente != null)
                 Modalidad = modalidad
             };
 
-            var respuesta = await Http.PostAsJsonAsync(
+            var respuesta = await Http.PostAsync(
                 "api/SolicitudClase",
-                dto);
+                dto,
+                token);
 
-            if (respuesta.IsSuccessStatusCode)
+            if (!respuesta.Error)
             {
                 solicitudExitosa = true;
                 mensajeFormulario = "¡Solicitud enviada correctamente!";
             }
             else
             {
-                var detalle = await respuesta.Content.ReadAsStringAsync();
+                var detalle = respuesta.CuerpoError;
 
-                mensajeFormulario = string.IsNullOrWhiteSpace(detalle)
-                    ? "No se pudo enviar la solicitud."
-                    : detalle;
+                mensajeFormulario = !string.IsNullOrWhiteSpace(detalle)
+                    ? detalle
+                    : (!string.IsNullOrWhiteSpace(respuesta.Mensaje)
+                        ? respuesta.Mensaje
+                        : "No se pudo enviar la solicitud.");
             }
         }
         catch (Exception)
@@ -649,8 +657,10 @@ else if (docente != null)
         cargandoResenas = true;
         try
         {
-            var lista = await Http.GetFromJsonAsync<List<ResenaDetalleDTO>>($"api/Resena/docente/{Id}");
-            resenas = lista ?? new();
+            var respuesta = await Http.GetAsync<List<ResenaDetalleDTO>>($"api/Resena/docente/{Id}");
+            resenas = !respuesta.Error && respuesta.Respuesta != null
+                ? respuesta.Respuesta
+                : new();
         }
         catch (Exception ex)
         {
@@ -677,13 +687,10 @@ else if (docente != null)
                 return;
             }
 
-            using var request = new HttpRequestMessage(HttpMethod.Get, $"api/Resena/docente/{Id}/puede-opinar");
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-            var respuesta = await Http.SendAsync(request);
-            if (respuesta.IsSuccessStatusCode)
+            var respuesta = await Http.GetAsync<PuedeOpinarDTO>($"api/Resena/docente/{Id}/puede-opinar", token);
+            if (!respuesta.Error)
             {
-                puedeOpinarInfo = await respuesta.Content.ReadFromJsonAsync<PuedeOpinarDTO>();
+                puedeOpinarInfo = respuesta.Respuesta;
             }
             else
             {
@@ -760,14 +767,8 @@ else if (docente != null)
                 Comentario = nuevoComentarioResena.Trim()
             };
 
-            using var request = new HttpRequestMessage(HttpMethod.Post, "api/Resena")
-            {
-                Content = JsonContent.Create(dto)
-            };
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-            var respuesta = await Http.SendAsync(request);
-            if (respuesta.IsSuccessStatusCode)
+            var respuesta = await Http.PostAsync("api/Resena", dto, token);
+            if (!respuesta.Error)
             {
                 exitoResena = "¡Muchas gracias! Tu reseña ha sido publicada.";
                 nuevoComentarioResena = "";
@@ -776,18 +777,20 @@ else if (docente != null)
                 await CargarResenasAsync();
                 await VerificarPuedeOpinarAsync();
 
-                var resDoc = await Http.GetAsync($"api/Docente/{Id}");
-                if (resDoc.IsSuccessStatusCode)
+                var resDoc = await Http.GetAsync<DocenteDetalleDTO>($"api/Docente/{Id}");
+                if (!resDoc.Error && resDoc.Respuesta != null)
                 {
-                    docente = await resDoc.Content.ReadFromJsonAsync<DocenteDetalleDTO>();
+                    docente = resDoc.Respuesta;
                 }
             }
             else
             {
-                var detalle = await respuesta.Content.ReadAsStringAsync();
-                errorResena = string.IsNullOrWhiteSpace(detalle)
-                    ? "No se pudo registrar la reseña."
-                    : detalle.Trim('"');
+                var detalle = respuesta.CuerpoError;
+                errorResena = !string.IsNullOrWhiteSpace(detalle)
+                    ? detalle.Trim('"')
+                    : (!string.IsNullOrWhiteSpace(respuesta.Mensaje)
+                        ? respuesta.Mensaje
+                        : "No se pudo registrar la reseña.");
             }
         }
         catch (Exception ex)

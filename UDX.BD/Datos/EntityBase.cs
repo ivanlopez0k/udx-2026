@@ -4,7 +4,7 @@ using System.Text;
 
 namespace UDX.BD.Datos
 {
-    public class EntityBase
+    public class EntityBase : IEntityBase
     {
         public int Id { get; set; }
     }

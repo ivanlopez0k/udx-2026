@@ -1,11 +1,11 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.StaticFiles;
-using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
-using UDX.BD.Datos;
 using UDX.BD.Datos.Entity;
+using UDX.Repositorio.Repositorios;
 using UDX.Server.DTOs;
+using UDX.Shared.DTOs;
 
 namespace UDX.Server.Controllers
 {
@@ -14,12 +14,12 @@ namespace UDX.Server.Controllers
     [Authorize]
     public class ContenidoController : ControllerBase
     {
-        private readonly AppDbContext _context;
+        private readonly IContenidoRepositorio _repositorio;
         private readonly IWebHostEnvironment _env;
 
-        public ContenidoController(AppDbContext context, IWebHostEnvironment env)
+        public ContenidoController(IContenidoRepositorio repositorio, IWebHostEnvironment env)
         {
-            _context = context;
+            _repositorio = repositorio;
             _env = env;
         }
 
@@ -31,53 +31,37 @@ namespace UDX.Server.Controllers
         [Authorize(Roles = "TEACHER")]
         public async Task<IActionResult> SubirMaterial([FromForm] ContenidoDTO dto)
         {
-            var usuarioId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value
-            );
+            var usuarioId = UsuarioId();
 
-            var perfil = await _context.PerfilesDocentes
-                .FirstOrDefaultAsync(p => p.UserId == usuarioId);
+            var perfil = await _repositorio.ObtenerPerfilDocentePorUserIdAsync(usuarioId);
 
             if (perfil == null)
             {
                 return NotFound("No se encontró el perfil docente.");
             }
 
-            var esDocenteDeLaMateria = await _context.DocentesMaterias
-                .AnyAsync(dm =>
-                    dm.TeacherId == perfil.Id &&
-                    dm.MateriaId == dto.MateriaId);
+            var esDocenteDeLaMateria = await _repositorio.EsDocenteDeLaMateriaAsync(perfil.Id, dto.MateriaId);
 
             if (!esDocenteDeLaMateria)
             {
                 return BadRequest("El docente no está asociado a esa materia.");
             }
 
-            var esMiembroActivo = await _context.DocentesAcademias
-                .AnyAsync(da =>
-                    da.TeacherId == perfil.Id &&
-                    da.AcademyId == dto.AcademyId &&
-                    da.IsActive);
+            var esMiembroActivo = await _repositorio.EsMiembroActivoDeAcademiaAsync(perfil.Id, dto.AcademyId);
 
             if (!esMiembroActivo)
             {
                 return BadRequest("No sos miembro activo de esa academia.");
             }
 
-            var hijo = await _context.Hijos
-                .FirstOrDefaultAsync(h => h.Id == dto.HijoId);
+            var hijo = await _repositorio.ObtenerHijoPorIdAsync(dto.HijoId);
 
             if (hijo == null)
             {
                 return NotFound("No se encontró el alumno.");
             }
 
-            var estaInscripto = await _context.SolicitudesClases
-                .AnyAsync(s =>
-                    s.Status == SolicitudClase.Stat.ACCEPTED &&
-                    s.DocenteId == perfil.Id &&
-                    s.AcademyId == dto.AcademyId &&
-                    s.Parent.UserId == hijo.ParentId);
+            var estaInscripto = await _repositorio.EstaAlumnoInscriptoAsync(perfil.Id, dto.AcademyId, hijo.ParentId);
 
             if (!estaInscripto)
             {
@@ -117,8 +101,8 @@ namespace UDX.Server.Controllers
                 HijoId = dto.HijoId,
                 AcademyId = dto.AcademyId
             };
-            await _context.Contenidos.AddAsync(contenido);
-            await _context.SaveChangesAsync();
+
+            await _repositorio.Insert(contenido);
             return Ok();
         }
 
@@ -129,40 +113,12 @@ namespace UDX.Server.Controllers
             [FromQuery] int? hijoId,
             [FromQuery] int? academyId)
         {
-            var query = FiltrarAccesibles(_context.Contenidos, UsuarioId(), Rol());
-
-            if (materiaId.HasValue)
-            {
-                query = query.Where(c => c.MateriaId == materiaId.Value);
-            }
-
-            if (hijoId.HasValue)
-            {
-                query = query.Where(c => c.HijoId == hijoId.Value);
-            }
-
-            if (academyId.HasValue)
-            {
-                query = query.Where(c => c.AcademyId == academyId.Value);
-            }
-
-            var lista = await query
-                .OrderByDescending(c => c.CreatedAt)
-                .Select(c => new ContenidoResponseDTO
-                {
-                    Id = c.Id,
-                    Title = c.Title,
-                    CreatedAt = c.CreatedAt,
-                    MateriaId = c.MateriaId,
-                    MateriaName = c.Materia.Name,
-                    HijoId = c.HijoId,
-                    HijoName = c.Hijo.Name,
-                    AcademyId = c.AcademyId,
-                    AcademyName = c.Academy != null ? c.Academy.Name : null,
-                    TeacherName = c.Teacher.Name,
-                    DownloadUrl = "/api/Contenido/" + c.Id + "/archivo"
-                })
-                .ToListAsync();
+            var lista = await _repositorio.ListarAccesiblesAsync(
+                UsuarioId(),
+                Rol(),
+                materiaId,
+                hijoId,
+                academyId);
 
             return Ok(lista);
         }
@@ -171,19 +127,14 @@ namespace UDX.Server.Controllers
         [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         public async Task<ActionResult<ContenidoResponseDTO>> Obtener(int id)
         {
-            var contenido = await _context.Contenidos
-                .Include(c => c.Materia)
-                .Include(c => c.Hijo)
-                .Include(c => c.Academy)
-                .Include(c => c.Teacher)
-                .FirstOrDefaultAsync(c => c.Id == id);
+            var contenido = await _repositorio.ObtenerConDetallePorIdAsync(id);
 
             if (contenido == null)
             {
                 return NotFound("No se encontró el material.");
             }
 
-            if (!await PuedeAcceder(contenido, UsuarioId(), Rol()))
+            if (!await _repositorio.PuedeAccederAsync(contenido.Id, UsuarioId(), Rol()))
             {
                 return Forbid();
             }
@@ -208,15 +159,14 @@ namespace UDX.Server.Controllers
         [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         public async Task<IActionResult> Descargar(int id)
         {
-            var contenido = await _context.Contenidos
-                .FirstOrDefaultAsync(c => c.Id == id);
+            var contenido = await _repositorio.SelectById(id);
 
             if (contenido == null)
             {
                 return NotFound("No se encontró el material.");
             }
 
-            if (!await PuedeAcceder(contenido, UsuarioId(), Rol()))
+            if (!await _repositorio.PuedeAccederAsync(contenido.Id, UsuarioId(), Rol()))
             {
                 return Forbid();
             }
@@ -238,34 +188,6 @@ namespace UDX.Server.Controllers
 
             var nombreDescarga = contenido.Title + Path.GetExtension(nombreArchivo);
             return PhysicalFile(ruta, contentType, nombreDescarga);
-        }
-
-        // Regla de acceso: ADMIN, el docente que lo subió, el responsable de la academia,
-        // o el padre del alumno con una inscripción ACCEPTED con ese docente en esa academia.
-        private async Task<bool> PuedeAcceder(Contenido contenido, int userId, string? rol)
-        {
-            return await FiltrarAccesibles(_context.Contenidos, userId, rol)
-                .AnyAsync(c => c.Id == contenido.Id);
-        }
-
-        // Misma regla que PuedeAcceder, como filtro de query para el listado.
-        private IQueryable<Contenido> FiltrarAccesibles(IQueryable<Contenido> query, int userId, string? rol)
-        {
-            if (rol == "ADMIN")
-            {
-                return query;
-            }
-
-            return query.Where(c =>
-                c.TeacherId == userId ||
-                (c.Academy != null && c.Academy.ResponsableId == userId) ||
-                (c.ParentId == userId &&
-                 c.AcademyId != null &&
-                 _context.SolicitudesClases.Any(s =>
-                     s.Status == SolicitudClase.Stat.ACCEPTED &&
-                     s.AcademyId == c.AcademyId &&
-                     s.Parent.UserId == userId &&
-                     s.Docente.UserId == c.TeacherId)));
         }
 
         private int UsuarioId() =>

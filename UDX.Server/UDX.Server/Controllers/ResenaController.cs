@@ -1,13 +1,11 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
-using UDX.BD.Datos;
 using UDX.BD.Datos.Entity;
+using UDX.Repositorio.Repositorios;
 using UDX.Shared.DTOs;
 
 namespace UDX.Server.Controllers
@@ -16,24 +14,11 @@ namespace UDX.Server.Controllers
     [Route("api/[controller]")]
     public class ResenaController : ControllerBase
     {
-        private readonly AppDbContext _context;
+        private readonly IResenaRepositorio _repositorio;
 
-        public ResenaController(AppDbContext context)
+        public ResenaController(IResenaRepositorio repositorio)
         {
-            _context = context;
-        }
-
-        private async Task<PerfilDocente?> BuscarPerfilDocenteAsync(int teacherId)
-        {
-            // Primero busca por Id de PerfilDocente
-            var perfil = await _context.PerfilesDocentes
-                .FirstOrDefaultAsync(p => p.Id == teacherId);
-
-            // Si no coincide, busca por UserId
-            perfil ??= await _context.PerfilesDocentes
-                .FirstOrDefaultAsync(p => p.UserId == teacherId);
-
-            return perfil;
+            _repositorio = repositorio;
         }
 
         // GET: api/Resena/docente/{teacherId}
@@ -41,27 +26,12 @@ namespace UDX.Server.Controllers
         [HttpGet("docente/{teacherId:int}")]
         public async Task<ActionResult<List<ResenaDetalleDTO>>> GetResenasDocente(int teacherId)
         {
-            var perfil = await BuscarPerfilDocenteAsync(teacherId);
+            var perfil = await _repositorio.BuscarPerfilDocenteAsync(teacherId);
 
             if (perfil == null)
                 return NotFound("No se encontró el docente especificado.");
 
-            var resenas = await _context.Resenas
-                .Where(r => r.TeacherId == perfil.Id)
-                .Include(r => r.Author)
-                .OrderByDescending(r => r.CreatedAt)
-                .Select(r => new ResenaDetalleDTO
-                {
-                    Id = r.Id,
-                    TeacherId = r.TeacherId,
-                    AutorNombre = r.Author != null && !string.IsNullOrWhiteSpace(r.Author.Name) 
-                        ? r.Author.Name 
-                        : "Familia UdX",
-                    Calificacion = r.Rating,
-                    Comentario = r.Comment,
-                    Fecha = r.CreatedAt
-                })
-                .ToListAsync();
+            var resenas = await _repositorio.ObtenerResenasDocenteAsync(perfil.Id);
 
             return Ok(resenas);
         }
@@ -76,13 +46,12 @@ namespace UDX.Server.Controllers
             if (string.IsNullOrWhiteSpace(userIdStr) || !int.TryParse(userIdStr, out var userId))
                 return Unauthorized();
 
-            var perfilDocente = await BuscarPerfilDocenteAsync(teacherId);
+            var perfilDocente = await _repositorio.BuscarPerfilDocenteAsync(teacherId);
 
             if (perfilDocente == null)
                 return NotFound("No se encontró el docente especificado.");
 
-            var perfilPadre = await _context.PerfilesPadres
-                .FirstOrDefaultAsync(p => p.UserId == userId);
+            var perfilPadre = await _repositorio.BuscarPerfilPadrePorUserIdAsync(userId);
 
             if (perfilPadre == null)
             {
@@ -94,8 +63,7 @@ namespace UDX.Server.Controllers
             }
 
             // 1. Verificar si ya opinó sobre este docente (evita duplicados)
-            var yaOpino = await _context.Resenas
-                .AnyAsync(r => r.TeacherId == perfilDocente.Id && r.authorResena == userId);
+            var yaOpino = await _repositorio.YaOpinoAsync(perfilDocente.Id, userId);
 
             if (yaOpino)
             {
@@ -108,16 +76,12 @@ namespace UDX.Server.Controllers
             }
 
             // 2. Validación estricta: debe tener una clase agendada o solicitud aceptada con este docente
-            var tieneClaseAgendada = await _context.ClasesAgendadas
-                .AnyAsync(c => c.ParentId == perfilPadre.Id && 
-                              (c.TeacherId == perfilDocente.Id || c.TeacherId == perfilDocente.UserId));
+            var tieneInteraccion = await _repositorio.TieneClaseOSolicitudAceptadaAsync(
+                perfilPadre.Id,
+                perfilDocente.Id,
+                perfilDocente.UserId);
 
-            var tieneSolicitudAceptada = await _context.SolicitudesClases
-                .AnyAsync(s => s.ParentId == perfilPadre.Id && 
-                              (s.DocenteId == perfilDocente.Id || s.DocenteId == perfilDocente.UserId) && 
-                               s.Status == SolicitudClase.Stat.ACCEPTED);
-
-            if (!tieneClaseAgendada && !tieneSolicitudAceptada)
+            if (!tieneInteraccion)
             {
                 return Ok(new PuedeOpinarDTO
                 {
@@ -148,38 +112,32 @@ namespace UDX.Server.Controllers
             if (string.IsNullOrWhiteSpace(userIdStr) || !int.TryParse(userIdStr, out var userId))
                 return Unauthorized();
 
-            var perfilDocente = await BuscarPerfilDocenteAsync(dto.TeacherId);
+            var perfilDocente = await _repositorio.BuscarPerfilDocenteAsync(dto.TeacherId);
 
             if (perfilDocente == null)
                 return NotFound("No se encontró el docente especificado.");
 
-            var perfilPadre = await _context.PerfilesPadres
-                .FirstOrDefaultAsync(p => p.UserId == userId);
+            var perfilPadre = await _repositorio.BuscarPerfilPadrePorUserIdAsync(userId);
 
             if (perfilPadre == null)
-                return Forbid("No se encontró el perfil de padre para el usuario actual.");
+                return StatusCode(StatusCodes.Status403Forbidden, "No se encontró el perfil de padre para el usuario actual.");
 
             // 1. Evitar duplicación de reseñas
-            var yaOpino = await _context.Resenas
-                .AnyAsync(r => r.TeacherId == perfilDocente.Id && r.authorResena == userId);
+            var yaOpino = await _repositorio.YaOpinoAsync(perfilDocente.Id, userId);
 
             if (yaOpino)
                 return BadRequest("Ya dejaste una reseña para este docente.");
 
             // 2. Validación estricta de negocio: debe existir clase previa o solicitud aceptada
-            var tieneClaseAgendada = await _context.ClasesAgendadas
-                .AnyAsync(c => c.ParentId == perfilPadre.Id && 
-                              (c.TeacherId == perfilDocente.Id || c.TeacherId == perfilDocente.UserId));
+            var tieneInteraccion = await _repositorio.TieneClaseOSolicitudAceptadaAsync(
+                perfilPadre.Id,
+                perfilDocente.Id,
+                perfilDocente.UserId);
 
-            var tieneSolicitudAceptada = await _context.SolicitudesClases
-                .AnyAsync(s => s.ParentId == perfilPadre.Id && 
-                              (s.DocenteId == perfilDocente.Id || s.DocenteId == perfilDocente.UserId) && 
-                               s.Status == SolicitudClase.Stat.ACCEPTED);
-
-            if (!tieneClaseAgendada && !tieneSolicitudAceptada)
+            if (!tieneInteraccion)
                 return BadRequest("Solo podés calificar a docentes con los que hayas contratado o coordinado una clase.");
 
-            // 3. Crear y guardar la entidad
+            // 3. Crear y guardar la entidad + recalcular promedio y cantidad de opiniones
             var entidad = new Resena
             {
                 TeacherId = perfilDocente.Id,
@@ -189,27 +147,11 @@ namespace UDX.Server.Controllers
                 CreatedAt = DateTime.UtcNow
             };
 
-            _context.Resenas.Add(entidad);
-            await _context.SaveChangesAsync();
-
-            // 4. Recalcular promedio y cantidad de opiniones de forma atómica
-            var todasResenas = await _context.Resenas
-                .Where(r => r.TeacherId == perfilDocente.Id)
-                .ToListAsync();
-
-            int cantidad = todasResenas.Count;
-            float nuevoPromedio = cantidad > 0 
-                ? (float)Math.Round(todasResenas.Average(r => r.Rating), 1) 
-                : 0f;
-
-            perfilDocente.RatingAvg = nuevoPromedio;
-            perfilDocente.RatinCount = cantidad;
-
-            await _context.SaveChangesAsync();
+            var (id, nuevoPromedio, cantidad) = await _repositorio.CrearYRecalcularRatingAsync(entidad);
 
             return Ok(new
             {
-                Id = entidad.Id,
+                Id = id,
                 NuevoPromedio = nuevoPromedio,
                 CantidadResenas = cantidad,
                 Mensaje = "¡Tu reseña fue publicada con éxito!"

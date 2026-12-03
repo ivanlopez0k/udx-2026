@@ -1,9 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using UDX.BD.Datos;
 using UDX.BD.Datos.Entity;
-using UDX.Server.DTOs;
+using UDX.Repositorio.Repositorios;
+using UDX.Shared.DTOs;
 
 namespace UDX.Server.Controllers
 {
@@ -11,17 +10,19 @@ namespace UDX.Server.Controllers
     [Route("api/[controller]")]
     public class MateriaController : ControllerBase
     {
-        private readonly AppDbContext _context;
+        private readonly IMateriaRepositorio _repositorio;
 
-        public MateriaController(AppDbContext context)
+        public MateriaController(IMateriaRepositorio repositorio)
         {
-            _context = context;
+            _repositorio = repositorio;
         }
 
         [HttpGet]
         public async Task<IActionResult> ObtenerMaterias()
         {
-            var materias = await _context.Materias
+            var materias = await _repositorio.Select();
+
+            var result = materias
                 .Select(m => new
                 {
                     m.Id,
@@ -29,18 +30,16 @@ namespace UDX.Server.Controllers
                     m.Grade,
                     m.Category
                 })
-                .ToListAsync();
+                .ToList();
 
-            return Ok(materias);
+            return Ok(result);
         }
 
         [HttpPost]
         [Authorize(Roles = "ADMIN")]
         public async Task<IActionResult> CrearMateria(CrearMateriaDTO dto)
         {
-            var existe = await _context.Materias.AnyAsync(m =>
-                m.Name.ToLower() == dto.Name.ToLower() &&
-                m.Grade.ToLower() == dto.Grade.ToLower());
+            var existe = await _repositorio.ExistePorNombreYGradoAsync(dto.Name, dto.Grade);
 
             if (existe)
             {
@@ -54,8 +53,7 @@ namespace UDX.Server.Controllers
                 Category = dto.Category
             };
 
-            _context.Materias.Add(materia);
-            await _context.SaveChangesAsync();
+            await _repositorio.Insert(materia);
 
             return Ok(new
             {
@@ -70,16 +68,13 @@ namespace UDX.Server.Controllers
         [Authorize(Roles = "ADMIN")]
         public async Task<IActionResult> EditarMateria(int id, EditarMateriaDTO dto)
         {
-            var materia = await _context.Materias.FindAsync(id);
+            var materia = await _repositorio.SelectById(id);
             if (materia == null)
             {
                 return NotFound();
             }
 
-            var duplicada = await _context.Materias.AnyAsync(m =>
-                m.Id != id &&
-                m.Name.ToLower() == dto.Name.ToLower() &&
-                m.Grade.ToLower() == dto.Grade.ToLower());
+            var duplicada = await _repositorio.ExistePorNombreYGradoAsync(dto.Name, dto.Grade, id);
 
             if (duplicada)
             {
@@ -89,7 +84,7 @@ namespace UDX.Server.Controllers
             materia.Name = dto.Name;
             materia.Grade = dto.Grade;
             materia.Category = dto.Category;
-            await _context.SaveChangesAsync();
+            await _repositorio.Update(materia);
 
             return NoContent();
         }

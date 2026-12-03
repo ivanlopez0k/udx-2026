@@ -1,7 +1,6 @@
-﻿
 using System.ComponentModel.DataAnnotations;
 
-namespace UDX.Server.DTOs
+namespace UDX.Shared.DTOs
 {
     public class RegistroDocenteDTO
     {
@@ -35,7 +34,9 @@ namespace UDX.Server.DTOs
 
         [Required(ErrorMessage = "Ingresá el nivel de la materia.")]
         public string Nivel { get; set; } = "";
-        [Range(typeof(decimal), "0,01", "999999999",
+
+        [Range(typeof(decimal), "0.01", "999999999",
+            ParseLimitsInInvariantCulture = true,
             ErrorMessage = "El precio debe ser mayor que cero.")]
         public decimal PrecioPorHora { get; set; }
     }

@@ -1,8 +1,8 @@
 @page "/academias/{id:int}/docentes"
 
-@inject HttpClient Http
+@inject IHttpService Http
 @inject NavigationManager Navigation
-@using UDX.Server.Client.Models
+@using UDX.Shared.DTOs
 
 <PageTitle>Docentes de @NombreAcademia | UDX</PageTitle>
 
@@ -101,7 +101,7 @@
     [Parameter]
     public int id { get; set; }
 
-    private List<DocenteAcademiaDto> docentes = new();
+    private List<DocenteAcademiaDTO> docentes = new();
     private bool cargando = true;
     private string NombreAcademia = "la academia";
     private string CodigoAcademia = "";
@@ -116,44 +116,22 @@
         try
         {
             // Primero obtener la academia para saber su nombre y código
-            var academia = await Http.GetFromJsonAsync<AcademiaDto>($"api/Academia/{id}");
-            if (academia != null)
+            var respAcademia = await Http.GetAsync<AcademiaDTO>($"api/Academia/{id}");
+            if (!respAcademia.Error && respAcademia.Respuesta != null)
             {
-                NombreAcademia = academia.Name;
-                CodigoAcademia = academia.Code;
+                NombreAcademia = respAcademia.Respuesta.Name;
+                CodigoAcademia = respAcademia.Respuesta.Code;
             }
 
             // Luego obtener los docentes
-            docentes = await Http.GetFromJsonAsync<List<DocenteAcademiaDto>>($"api/Academia/{id}/docentes") ?? new List<DocenteAcademiaDto>();
-        }
-        catch
-        {
-            docentes = new List<DocenteAcademiaDto>();
+            var respDocentes = await Http.GetAsync<List<DocenteAcademiaDTO>>($"api/Academia/{id}/docentes");
+            docentes = !respDocentes.Error && respDocentes.Respuesta != null
+                ? respDocentes.Respuesta
+                : new List<DocenteAcademiaDTO>();
         }
         finally
         {
             cargando = false;
         }
-    }
-
-    public class AcademiaDto
-    {
-        public int Id { get; set; }
-        public string Name { get; set; } = "";
-        public string Code { get; set; } = "";
-    }
-
-    public class DocenteAcademiaDto
-    {
-        public int Id { get; set; }
-        public string Nombre { get; set; } = "";
-        public string? Foto { get; set; }
-        public string? Location { get; set; }
-        public string? Credenciales { get; set; }
-        public float Calificacion { get; set; }
-        public int CantidadResenas { get; set; }
-        public bool Verificado { get; set; }
-        public string? Disponibilidad { get; set; }
-        public List<string> Materias { get; set; } = new();
     }
 }

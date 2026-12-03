@@ -1,10 +1,9 @@
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
-using UDX.BD.Datos;
 using UDX.BD.Datos.Entity;
-using UDX.Server.DTOs;
+using UDX.Repositorio.Repositorios;
+using UDX.Shared.DTOs;
 
 namespace UDX.Server.Controllers;
 
@@ -12,11 +11,11 @@ namespace UDX.Server.Controllers;
 [Route("api/[controller]")]
 public class AcademiaController : ControllerBase
 {
-    private readonly AppDbContext _context;
+    private readonly IAcademiaRepositorio _repositorio;
 
-    public AcademiaController(AppDbContext context)
+    public AcademiaController(IAcademiaRepositorio repositorio)
     {
-        _context = context;
+        _repositorio = repositorio;
     }
 
     // POST: api/Academia (solo TEACHER, máximo una creada por docente)
@@ -27,15 +26,13 @@ public class AcademiaController : ControllerBase
         var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
         // Verificar que el usuario tenga PerfilDocente
-        var perfilDocente = await _context.PerfilesDocentes
-            .FirstOrDefaultAsync(p => p.UserId == userId);
+        var perfilDocente = await _repositorio.ObtenerPerfilDocentePorUserIdAsync(userId);
 
         if (perfilDocente == null)
             return BadRequest("No se encontró el perfil de docente.");
 
         // Máximo una academia no-personal creada por este docente
-        var yaCreo = await _context.Academias
-            .AnyAsync(a => a.ResponsableId == userId && !a.IsPersonal);
+        var yaCreo = await _repositorio.TieneAcademiaOficialAsync(userId);
 
         if (yaCreo)
             return BadRequest("Ya creaste una academia. Solo se permite una por docente.");
@@ -54,64 +51,16 @@ public class AcademiaController : ControllerBase
             ResponsableId = userId
         };
 
-        _context.Academias.Add(academia);
-        await _context.SaveChangesAsync();
+        await _repositorio.CrearConMembresiaAsync(academia, perfilDocente.Id);
 
-        // El creador queda como miembro activo
-        var membresia = new DocenteAcademia
-        {
-            TeacherId = perfilDocente.Id,
-            AcademyId = academia.Id,
-            JoinedAt = DateTime.UtcNow,
-            IsActive = true
-        };
-
-        _context.DocentesAcademias.Add(membresia);
-        await _context.SaveChangesAsync();
-
-        var result = new AcademiaDTO
-        {
-            Id = academia.Id,
-            Name = academia.Name,
-            Description = academia.Description,
-            Code = academia.Code,
-            CreatedAt = academia.CreatedAt,
-            Location = academia.Location,
-            Phone = academia.Phone,
-            Email = academia.Email,
-            ResponsableId = academia.ResponsableId,
-            IsActive = academia.IsActive,
-            PricePerHour = academia.PricePerHour,
-            PricePerCourse = academia.PricePerCourse
-        };
-
-        return CreatedAtAction(nameof(GetById), new { id = academia.Id }, result);
+        return CreatedAtAction(nameof(GetById), new { id = academia.Id }, MapearDTO(academia));
     }
 
     // GET: api/Academia (lista academias activas, no personales)
     [HttpGet]
     public async Task<ActionResult<List<AcademiaDTO>>> GetAll()
     {
-        var academias = await _context.Academias
-            .Where(a => !a.IsPersonal && a.IsActive)
-            .OrderBy(a => a.Name)
-            .Select(a => new AcademiaDTO
-            {
-                Id = a.Id,
-                Name = a.Name,
-                Description = a.Description,
-                Code = a.Code,
-                CreatedAt = a.CreatedAt,
-                Location = a.Location,
-                Phone = a.Phone,
-                Email = a.Email,
-                ResponsableId = a.ResponsableId,
-                IsActive = a.IsActive,
-                PricePerHour = a.PricePerHour,
-                PricePerCourse = a.PricePerCourse
-            })
-            .ToListAsync();
-
+        var academias = await _repositorio.ListarPublicasActivasAsync();
         return Ok(academias);
     }
 
@@ -122,8 +71,7 @@ public class AcademiaController : ControllerBase
     {
         var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var academia = await _context.Academias
-            .FirstOrDefaultAsync(a => a.ResponsableId == userId && !a.IsPersonal);
+        var academia = await _repositorio.ObtenerMiAcademiaAsync(userId);
 
         if (academia == null)
             return NotFound("No tenés una academia a tu cargo.");
@@ -135,24 +83,7 @@ public class AcademiaController : ControllerBase
     [HttpGet("publico/nombre/{nombre}")]
     public async Task<ActionResult<AcademiaDTO>> GetPublicoPorNombre(string nombre)
     {
-        var academia = await _context.Academias
-            .Where(a => a.Name.ToLower() == nombre.ToLower() && !a.IsPersonal && a.IsActive)
-            .Select(a => new AcademiaDTO
-            {
-                Id = a.Id,
-                Name = a.Name,
-                Description = a.Description,
-                Code = a.Code,
-                CreatedAt = a.CreatedAt,
-                Location = a.Location,
-                Phone = a.Phone,
-                Email = a.Email,
-                ResponsableId = a.ResponsableId,
-                IsActive = a.IsActive,
-                PricePerHour = a.PricePerHour,
-                PricePerCourse = a.PricePerCourse
-            })
-            .FirstOrDefaultAsync();
+        var academia = await _repositorio.ObtenerPublicaPorNombreAsync(nombre);
 
         if (academia == null)
             return NotFound("Academia no encontrada.");
@@ -164,24 +95,7 @@ public class AcademiaController : ControllerBase
     [HttpGet("publico/{codigo}")]
     public async Task<ActionResult<AcademiaDTO>> GetPublicoPorCodigo(string codigo)
     {
-        var academia = await _context.Academias
-            .Where(a => a.Code.ToUpper() == codigo.ToUpper() && !a.IsPersonal && a.IsActive)
-            .Select(a => new AcademiaDTO
-            {
-                Id = a.Id,
-                Name = a.Name,
-                Description = a.Description,
-                Code = a.Code,
-                CreatedAt = a.CreatedAt,
-                Location = a.Location,
-                Phone = a.Phone,
-                Email = a.Email,
-                ResponsableId = a.ResponsableId,
-                IsActive = a.IsActive,
-                PricePerHour = a.PricePerHour,
-                PricePerCourse = a.PricePerCourse
-            })
-            .FirstOrDefaultAsync();
+        var academia = await _repositorio.ObtenerPublicaPorCodigoAsync(codigo);
 
         if (academia == null)
             return NotFound("Academia no encontrada.");
@@ -193,35 +107,7 @@ public class AcademiaController : ControllerBase
     [HttpGet("{id:int}/docentes")]
     public async Task<ActionResult<List<DocenteAcademiaDTO>>> GetDocentesPorAcademia(int id)
     {
-        var membresias = await _context.DocentesAcademias
-            .Where(da => da.AcademyId == id && da.IsActive)
-            .Include(da => da.Teacher)
-                .ThenInclude(p => p.User)
-            .Include(da => da.Teacher)
-                .ThenInclude(p => p.DocentesMaterias)
-                    .ThenInclude(dm => dm.Materia)
-            .ToListAsync();
-
-        var docentes = membresias
-            .OrderBy(da => da.Teacher.User?.Name ?? string.Empty)
-            .Select(da => new DocenteAcademiaDTO
-            {
-                Id = da.Teacher.Id,
-                Nombre = da.Teacher.User?.Name ?? "Docente",
-                Foto = da.Teacher.ProfileImage,
-                Location = da.Teacher.Location,
-                Credenciales = da.Teacher.Credentials,
-                Calificacion = da.Teacher.RatingAvg,
-                CantidadResenas = da.Teacher.RatinCount,
-                Verificado = da.Teacher.Verified,
-                Disponibilidad = da.Teacher.Availability,
-                Materias = da.Teacher.DocentesMaterias?
-                    .Where(dm => dm.Materia != null)
-                    .Select(dm => dm.Materia.Name)
-                    .ToList() ?? new List<string>()
-            })
-            .ToList();
-
+        var docentes = await _repositorio.ObtenerDocentesPorAcademiaAsync(id);
         return Ok(docentes);
     }
 
@@ -229,27 +115,12 @@ public class AcademiaController : ControllerBase
     [HttpGet("{id:int}")]
     public async Task<ActionResult<AcademiaDTO>> GetById(int id)
     {
-        var academia = await _context.Academias
-            .FirstOrDefaultAsync(a => a.Id == id && !a.IsPersonal);
+        var academia = await _repositorio.ObtenerNoPersonalPorIdAsync(id);
 
         if (academia == null)
             return NotFound("Academia no encontrada.");
 
-        return Ok(new AcademiaDTO
-        {
-            Id = academia.Id,
-            Name = academia.Name,
-            Description = academia.Description,
-            Code = academia.Code,
-            CreatedAt = academia.CreatedAt,
-            Location = academia.Location,
-            Phone = academia.Phone,
-            Email = academia.Email,
-            ResponsableId = academia.ResponsableId,
-            IsActive = academia.IsActive,
-            PricePerHour = academia.PricePerHour,
-            PricePerCourse = academia.PricePerCourse
-        });
+        return Ok(MapearDTO(academia));
     }
 
     // PUT: api/Academia/{id}/precios (solo el responsable, incluye academias personales)
@@ -259,8 +130,7 @@ public class AcademiaController : ControllerBase
     {
         var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var academia = await _context.Academias
-            .FirstOrDefaultAsync(a => a.Id == id);
+        var academia = await _repositorio.SelectById(id);
 
         if (academia == null)
             return NotFound("Academia no encontrada.");
@@ -272,7 +142,7 @@ public class AcademiaController : ControllerBase
         academia.PricePerHour = dto.PricePerHour;
         academia.PricePerCourse = dto.PricePerCourse;
 
-        await _context.SaveChangesAsync();
+        await _repositorio.Update(academia);
 
         return Ok(MapearDTO(academia));
     }
@@ -295,8 +165,7 @@ public class AcademiaController : ControllerBase
 
         var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var academia = await _context.Academias
-            .FirstOrDefaultAsync(a => a.Id == id);
+        var academia = await _repositorio.SelectById(id);
 
         if (academia == null)
             return NotFound("Academia no encontrada.");
@@ -331,7 +200,7 @@ public class AcademiaController : ControllerBase
         }
 
         academia.Foto = $"/uploads/academias/{nombreArchivo}";
-        await _context.SaveChangesAsync();
+        await _repositorio.Update(academia);
 
         return Ok(new
         {
@@ -366,7 +235,7 @@ public class AcademiaController : ControllerBase
         academia.Phone = dto.Phone?.Trim();
         academia.Email = dto.Email?.Trim();
 
-        await _context.SaveChangesAsync();
+        await _repositorio.Update(academia);
 
         return Ok(MapearDTO(academia));
     }
@@ -386,7 +255,7 @@ public class AcademiaController : ControllerBase
 
         academia!.IsActive = dto.IsActive.Value;
 
-        await _context.SaveChangesAsync();
+        await _repositorio.Update(academia);
 
         return Ok(MapearDTO(academia));
     }
@@ -398,8 +267,7 @@ public class AcademiaController : ControllerBase
     {
         var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var academia = await _context.Academias
-            .FirstOrDefaultAsync(a => a.Id == id);
+        var academia = await _repositorio.SelectById(id);
 
         if (academia == null)
             return NotFound("Academia no encontrada.");
@@ -407,8 +275,12 @@ public class AcademiaController : ControllerBase
         if (academia.ResponsableId != userId)
             return StatusCode(StatusCodes.Status403Forbidden, "Solo el responsable puede eliminar la academia.");
 
-        _context.Academias.Remove(academia);
-        await _context.SaveChangesAsync();
+        if (await _repositorio.TieneClasesAgendadasAsync(academia.Id))
+            return Conflict("No se puede eliminar la academia porque tiene clases agendadas asociadas.");
+
+        var eliminada = await _repositorio.EliminarAcademiaAsync(academia.Id);
+        if (!eliminada)
+            return NotFound("Academia no encontrada.");
 
         return Ok("Academia eliminada correctamente.");
     }
@@ -423,8 +295,7 @@ public class AcademiaController : ControllerBase
         var (academia, error) = await ObtenerDelResponsable(id);
         if (error != null) return error;
 
-        var nuevo = await _context.Usuarios
-            .FirstOrDefaultAsync(u => u.Id == dto.ResponsableId);
+        var nuevo = await _repositorio.ObtenerUsuarioPorIdAsync(dto.ResponsableId);
 
         if (nuevo == null)
             return BadRequest("El usuario indicado no existe.");
@@ -434,7 +305,7 @@ public class AcademiaController : ControllerBase
 
         academia!.ResponsableId = nuevo.Id;
 
-        await _context.SaveChangesAsync();
+        await _repositorio.Update(academia);
 
         return Ok(MapearDTO(academia));
     }
@@ -444,8 +315,7 @@ public class AcademiaController : ControllerBase
     {
         var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var academia = await _context.Academias
-            .FirstOrDefaultAsync(a => a.Id == id);
+        var academia = await _repositorio.SelectById(id);
 
         if (academia == null)
             return (null, NotFound("Academia no encontrada."));
@@ -469,23 +339,10 @@ public class AcademiaController : ControllerBase
         Location = academia.Location,
         Phone = academia.Phone,
         Email = academia.Email,
+        Foto = academia.Foto,
         ResponsableId = academia.ResponsableId,
         IsActive = academia.IsActive,
         PricePerHour = academia.PricePerHour,
         PricePerCourse = academia.PricePerCourse
     };
-
-    public class DocenteAcademiaDTO
-    {
-        public int Id { get; set; }
-        public string Nombre { get; set; } = "";
-        public string? Foto { get; set; }
-        public string? Location { get; set; }
-        public string? Credenciales { get; set; }
-        public float Calificacion { get; set; }
-        public int CantidadResenas { get; set; }
-        public bool Verificado { get; set; }
-        public string? Disponibilidad { get; set; }
-        public List<string> Materias { get; set; } = new();
-    }
 }

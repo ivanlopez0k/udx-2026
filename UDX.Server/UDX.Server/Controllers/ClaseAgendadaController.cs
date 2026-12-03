@@ -1,10 +1,9 @@
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
-using UDX.BD.Datos;
 using UDX.BD.Datos.Entity;
-using UDX.Server.DTOs;
+using UDX.Repositorio.Repositorios;
+using UDX.Shared.DTOs;
 
 namespace UDX.Server.Controllers;
 
@@ -12,11 +11,11 @@ namespace UDX.Server.Controllers;
 [Route("api/[controller]")]
 public class ClaseAgendadaController : ControllerBase
 {
-    private readonly AppDbContext _context;
+    private readonly IClaseAgendadaRepositorio _repositorio;
 
-    public ClaseAgendadaController(AppDbContext context)
+    public ClaseAgendadaController(IClaseAgendadaRepositorio repositorio)
     {
-        _context = context;
+        _repositorio = repositorio;
     }
 
     // GET: api/ClaseAgendada/docente/{docenteId}?status=SCHEDULED (solo DOCENTE ve las suyas)
@@ -28,8 +27,7 @@ public class ClaseAgendadaController : ControllerBase
     {
         var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var perfil = await _context.PerfilesDocentes
-            .FirstOrDefaultAsync(p => p.Id == docenteId);
+        var perfil = await _repositorio.ObtenerPerfilDocentePorIdAsync(docenteId);
 
         if (perfil == null)
             return NotFound("No se encontró el perfil del docente.");
@@ -37,20 +35,12 @@ public class ClaseAgendadaController : ControllerBase
         if (perfil.UserId != userId)
             return StatusCode(StatusCodes.Status403Forbidden, "No podés ver clases de otro docente.");
 
-        var query = _context.ClasesAgendadas
-            .Include(c => c.Parent).ThenInclude(p => p.User)
-            .Include(c => c.Parent).ThenInclude(p => p.Hijo)
-            .Include(c => c.Teacher).ThenInclude(t => t.User)
-            .Include(c => c.Subject)
-            .Include(c => c.Academy)
-            .Where(c => c.TeacherId == docenteId)
-            .AsQueryable();
-
+        ClaseAgendada.Stat? statusFilter = null;
         if (!string.IsNullOrEmpty(status))
         {
-            if (Enum.TryParse<ClaseAgendada.Stat>(status, true, out var statusFilter))
+            if (Enum.TryParse<ClaseAgendada.Stat>(status, true, out var parsedStatus))
             {
-                query = query.Where(c => c.Status == statusFilter);
+                statusFilter = parsedStatus;
             }
             else
             {
@@ -58,9 +48,7 @@ public class ClaseAgendadaController : ControllerBase
             }
         }
 
-        var clases = await query
-            .OrderBy(c => c.ScheduledAt)
-            .ToListAsync();
+        var clases = await _repositorio.ObtenerPorDocenteAsync(docenteId, statusFilter);
 
         var result = clases.Select(MapearDTO).ToList();
         return Ok(result);
@@ -75,8 +63,7 @@ public class ClaseAgendadaController : ControllerBase
     {
         var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var perfil = await _context.PerfilesPadres
-            .FirstOrDefaultAsync(p => p.Id == padreId);
+        var perfil = await _repositorio.ObtenerPerfilPadrePorIdAsync(padreId);
 
         if (perfil == null)
             return NotFound("No se encontró el perfil del padre.");
@@ -84,20 +71,12 @@ public class ClaseAgendadaController : ControllerBase
         if (perfil.UserId != userId)
             return StatusCode(StatusCodes.Status403Forbidden, "No podés ver clases de otro padre.");
 
-        var query = _context.ClasesAgendadas
-            .Include(c => c.Parent).ThenInclude(p => p.User)
-            .Include(c => c.Parent).ThenInclude(p => p.Hijo)
-            .Include(c => c.Teacher).ThenInclude(t => t.User)
-            .Include(c => c.Subject)
-            .Include(c => c.Academy)
-            .Where(c => c.ParentId == padreId)
-            .AsQueryable();
-
+        ClaseAgendada.Stat? statusFilter = null;
         if (!string.IsNullOrEmpty(status))
         {
-            if (Enum.TryParse<ClaseAgendada.Stat>(status, true, out var statusFilter))
+            if (Enum.TryParse<ClaseAgendada.Stat>(status, true, out var parsedStatus))
             {
-                query = query.Where(c => c.Status == statusFilter);
+                statusFilter = parsedStatus;
             }
             else
             {
@@ -105,9 +84,7 @@ public class ClaseAgendadaController : ControllerBase
             }
         }
 
-        var clases = await query
-            .OrderBy(c => c.ScheduledAt)
-            .ToListAsync();
+        var clases = await _repositorio.ObtenerPorPadreAsync(padreId, statusFilter);
 
         var result = clases.Select(MapearDTO).ToList();
         return Ok(result);
@@ -120,13 +97,7 @@ public class ClaseAgendadaController : ControllerBase
     {
         var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var clase = await _context.ClasesAgendadas
-            .Include(c => c.Parent).ThenInclude(p => p.User)
-            .Include(c => c.Parent).ThenInclude(p => p.Hijo)
-            .Include(c => c.Teacher).ThenInclude(t => t.User)
-            .Include(c => c.Subject)
-            .Include(c => c.Academy)
-            .FirstOrDefaultAsync(c => c.Id == id);
+        var clase = await _repositorio.ObtenerConDetallePorIdAsync(id);
 
         if (clase == null)
             return NotFound("No se encontró la clase.");
@@ -147,13 +118,7 @@ public class ClaseAgendadaController : ControllerBase
     {
         var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        var clase = await _context.ClasesAgendadas
-            .Include(c => c.Parent).ThenInclude(p => p.User)
-            .Include(c => c.Parent).ThenInclude(p => p.Hijo)
-            .Include(c => c.Teacher).ThenInclude(t => t.User)
-            .Include(c => c.Subject)
-            .Include(c => c.Academy)
-            .FirstOrDefaultAsync(c => c.Id == id);
+        var clase = await _repositorio.ObtenerConDetallePorIdAsync(id);
 
         if (clase == null)
             return NotFound("No se encontró la clase.");
@@ -169,7 +134,7 @@ public class ClaseAgendadaController : ControllerBase
             return BadRequest($"No se puede pasar de {clase.Status} a {nuevoEstado}.");
 
         clase.Status = nuevoEstado;
-        await _context.SaveChangesAsync();
+        await _repositorio.Update(clase);
 
         return Ok(MapearDTO(clase));
     }

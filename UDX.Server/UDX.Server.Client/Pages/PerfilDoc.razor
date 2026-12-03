@@ -3,11 +3,11 @@
 @using Microsoft.AspNetCore.Components
 @using Microsoft.JSInterop
 @using System.Net.Http.Headers
-@using System.Net.Http.Json
 @using UDX.Server.Client.Services
+@using UDX.Shared.DTOs
 @layout MainLayout
 
-@inject HttpClient Http
+@inject IHttpService Http
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
 @inject ProfilePhotoStateService PhotoState
@@ -494,34 +494,6 @@ public class DocenteAcademiasRespuesta
     private bool cargandoClases = true;
     private string mensajeClases = "";
     private List<ClaseAgendadaDTO> clasesDocente = new();
-    
-    public class ClaseAgendadaDTO
-{
-    public int Id { get; set; }
-    public DateTime ScheduledAt { get; set; }
-    public int Duration { get; set; }
-    public string Status { get; set; } = "";
-    public float Price { get; set; }
-    public string Location { get; set; } = "";
-
-    public int RequestId { get; set; }
-
-    public int ParentId { get; set; }
-    public string ParentName { get; set; } = "";
-
-    public int HijoId { get; set; }
-    public string HijoName { get; set; } = "";
-
-    public int TeacherId { get; set; }
-    public string TeacherName { get; set; } = "";
-
-    public int SubjectId { get; set; }
-    public string SubjectName { get; set; } = "";
-
-    public int AcademyId { get; set; }
-    public string AcademyName { get; set; } = "";
-
-}
 
 private bool mostrarModalMaterial = false;
 
@@ -601,11 +573,11 @@ private void SeleccionarArchivoMaterial(InputFileChangeEventArgs e)
         contenido.Add(new StringContent(hijoMaterialId.ToString()), "HijoId");
         contenido.Add(new StringContent(academiaMaterialId.ToString()), "AcademyId");
 
-        var archivo = new StreamContent(
-            archivoMaterialSeleccionado.OpenReadStream(20 * 1024 * 1024));
+        using var stream = archivoMaterialSeleccionado.OpenReadStream(20 * 1024 * 1024);
+        using var archivo = new StreamContent(stream);
 
         archivo.Headers.ContentType =
-            new System.Net.Http.Headers.MediaTypeHeaderValue(
+            new MediaTypeHeaderValue(
                 archivoMaterialSeleccionado.ContentType);
 
         contenido.Add(
@@ -613,29 +585,24 @@ private void SeleccionarArchivoMaterial(InputFileChangeEventArgs e)
             "Archivo",
             archivoMaterialSeleccionado.Name);
 
-        using var request = new HttpRequestMessage(
-            HttpMethod.Post, "api/Contenido");
+        var respuesta = await Http.PostMultipartAsync("api/Contenido", contenido, token);
 
-        request.Headers.Authorization =
-            new System.Net.Http.Headers.AuthenticationHeaderValue(
-                "Bearer", token);
-
-        request.Content = contenido;
-
-        var respuesta = await Http.SendAsync(request);
-
-        if (respuesta.IsSuccessStatusCode)
+        if (!respuesta.Error)
         {
             CerrarModalMaterial();
             mensaje = "Material subido correctamente.";
         }
         else
         {
-            var detalle = await respuesta.Content.ReadAsStringAsync();
+            var detalle = respuesta.CuerpoError;
 
-            mensajeMaterial = string.IsNullOrWhiteSpace(detalle)
-                ? $"No se pudo subir el material. Código: {(int)respuesta.StatusCode}"
-                : detalle;
+            mensajeMaterial = !string.IsNullOrWhiteSpace(detalle)
+                ? detalle
+                : (respuesta.StatusCode.HasValue
+                    ? $"No se pudo subir el material. Código: {(int)respuesta.StatusCode.Value}"
+                    : (!string.IsNullOrWhiteSpace(respuesta.Mensaje)
+                        ? respuesta.Mensaje
+                        : "No se pudo subir el material."));
         }
     }
     catch (Exception ex)
@@ -655,14 +622,10 @@ private void SeleccionarArchivoMaterial(InputFileChangeEventArgs e)
 
         try
         {
-            var token = await JS.InvokeAsync<string>(
-                "localStorage.getItem", "token");
-
-            if (string.IsNullOrWhiteSpace(token))
-            {
-                token = await JS.InvokeAsync<string>(
+            var token = await JS.InvokeAsync<string?>(
+                "localStorage.getItem", "token")
+                ?? await JS.InvokeAsync<string?>(
                     "localStorage.getItem", "udx_token");
-            }
 
             if (string.IsNullOrWhiteSpace(token))
             {
@@ -676,25 +639,19 @@ private void SeleccionarArchivoMaterial(InputFileChangeEventArgs e)
                 return;
             }
 
-            using var request = new HttpRequestMessage(
-                HttpMethod.Get,
-                $"api/ClaseAgendada/docente/{perfil.Id}");
+            var response = await Http.GetAsync<List<ClaseAgendadaDTO>>(
+                $"api/ClaseAgendada/docente/{perfil.Id}",
+                token);
 
-            request.Headers.Authorization =
-                new System.Net.Http.Headers.AuthenticationHeaderValue(
-                    "Bearer", token);
-
-            var response = await Http.SendAsync(request);
-
-            if (response.IsSuccessStatusCode)
+            if (!response.Error)
             {
-                clasesDocente =
-                    await response.Content.ReadFromJsonAsync<List<ClaseAgendadaDTO>>()
-                    ?? new List<ClaseAgendadaDTO>();
+                clasesDocente = response.Respuesta ?? new List<ClaseAgendadaDTO>();
             }
             else
             {
-                mensajeClases = $"No se pudieron cargar las clases. Código: {(int)response.StatusCode}";
+                mensajeClases = response.StatusCode.HasValue
+                    ? $"No se pudieron cargar las clases. Código: {(int)response.StatusCode.Value}"
+                    : $"Error al cargar las clases: {response.Mensaje}";
             }
         }
         catch (Exception ex)
@@ -791,13 +748,10 @@ private void SeleccionarArchivoMaterial(InputFileChangeEventArgs e)
                 using var contenido = new MultipartFormDataContent();
                 contenido.Add(archivo, "foto", fotoSeleccionada.Name);
 
-                using var requestFoto = new HttpRequestMessage(HttpMethod.Post, "api/Docente/foto") { Content = contenido };
-                requestFoto.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-                var respuestaFoto = await Http.SendAsync(requestFoto);
-                if (respuestaFoto.IsSuccessStatusCode)
+                var respuestaFoto = await Http.PostMultipartAsync<RespuestaFoto>("api/Docente/foto", contenido, token);
+                if (!respuestaFoto.Error)
                 {
-                    var resultadoFoto = await respuestaFoto.Content.ReadFromJsonAsync<RespuestaFoto>();
+                    var resultadoFoto = respuestaFoto.Respuesta;
                     if (resultadoFoto != null)
                     {
                         fotoUrl = resultadoFoto.foto;
@@ -827,15 +781,9 @@ private void SeleccionarArchivoMaterial(InputFileChangeEventArgs e)
             Disponibilidad = disponibilidad
         };
 
-        using var request = new HttpRequestMessage(HttpMethod.Put, "api/Docente/perfil")
-        {
-            Content = JsonContent.Create(datos)
-        };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var respuesta = await Http.PutAsync("api/Docente/perfil", datos, token);
 
-        var respuesta = await Http.SendAsync(request);
-
-        if (!respuesta.IsSuccessStatusCode)
+        if (respuesta.Error)
         {
             mensaje = "No se pudieron guardar los cambios.";
             guardadoCorrectamente = false;
@@ -857,10 +805,7 @@ private void SeleccionarArchivoMaterial(InputFileChangeEventArgs e)
             return;
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, "api/Docente/perfil");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-        var respuesta = await Http.SendAsync(request);
+        var respuesta = await Http.GetAsync<PerfilRespuesta>("api/Docente/perfil", token);
 
         if (respuesta.StatusCode == System.Net.HttpStatusCode.Unauthorized ||
             respuesta.StatusCode == System.Net.HttpStatusCode.Forbidden)
@@ -869,14 +814,14 @@ private void SeleccionarArchivoMaterial(InputFileChangeEventArgs e)
             return;
         }
 
-        if (!respuesta.IsSuccessStatusCode)
+        if (respuesta.Error)
         {
             mensaje = "No se pudo cargar el perfil.";
             cargando = false;
             return;
         }
 
-        perfil = await respuesta.Content.ReadFromJsonAsync<PerfilRespuesta>();
+        perfil = respuesta.Respuesta;
 
         if (perfil != null)
         {
@@ -906,16 +851,13 @@ private void SeleccionarArchivoMaterial(InputFileChangeEventArgs e)
             return;
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, "api/Docente/foto");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
         try
         {
-            var respuesta = await Http.SendAsync(request);
+            var respuesta = await Http.GetAsync<RespuestaFoto>("api/Docente/foto", token);
 
-            if (respuesta.IsSuccessStatusCode)
+            if (!respuesta.Error)
             {
-                var resultado = await respuesta.Content.ReadFromJsonAsync<RespuestaFoto>();
+                var resultado = respuesta.Respuesta;
                 if (resultado != null)
                 {
                     fotoUrl = resultado.foto;
@@ -945,7 +887,7 @@ private void SeleccionarArchivoMaterial(InputFileChangeEventArgs e)
             {
                 // API error; keep default avatar and optionally log
                 fotoUrl = "";
-                Console.WriteLine($"Error fetching photo: {(int)respuesta.StatusCode}");
+                Console.WriteLine($"Error fetching photo: {(respuesta.StatusCode.HasValue ? ((int)respuesta.StatusCode.Value).ToString() : respuesta.Mensaje)}");
             }
         }
         catch (Exception ex)
@@ -994,11 +936,8 @@ private void SeleccionarArchivoMaterial(InputFileChangeEventArgs e)
             return;
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Delete, "api/Docente/cuenta");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-        var respuesta = await Http.SendAsync(request);
-        if (!respuesta.IsSuccessStatusCode)
+        var respuesta = await Http.DeleteAsync("api/Docente/cuenta", token);
+        if (respuesta.Error)
         {
             mensaje = "No se pudo eliminar la cuenta.";
             mostrarConfirmacionEliminar = false;
@@ -1018,13 +957,11 @@ private void SeleccionarArchivoMaterial(InputFileChangeEventArgs e)
 
             if (string.IsNullOrEmpty(token)) return;
 
-            using var requestCatalogo = new HttpRequestMessage(HttpMethod.Get, "api/Materia");
-            requestCatalogo.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            var respuestaCatalogo = await Http.SendAsync(requestCatalogo);
+            var respuestaCatalogo = await Http.GetAsync<List<MateriaCatalogo>>("api/Materia", token);
 
-            if (respuestaCatalogo.IsSuccessStatusCode)
+            if (!respuestaCatalogo.Error)
             {
-                var materias = await respuestaCatalogo.Content.ReadFromJsonAsync<List<MateriaCatalogo>>() ?? new List<MateriaCatalogo>();
+                var materias = respuestaCatalogo.Respuesta ?? new List<MateriaCatalogo>();
                 catalogoMaterias = materias
                     .GroupBy(m => m.Name.Trim(), StringComparer.OrdinalIgnoreCase)
                     .Select(g => g.OrderBy(m => m.Grade).ThenBy(m => m.Id).First())
@@ -1032,13 +969,11 @@ private void SeleccionarArchivoMaterial(InputFileChangeEventArgs e)
                     .ToList();
             }
 
-            using var requestDocente = new HttpRequestMessage(HttpMethod.Get, "api/Docente/perfil/materias");
-            requestDocente.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            var respuestaDocente = await Http.SendAsync(requestDocente);
+            var respuestaDocente = await Http.GetAsync<List<MateriaDocenteRespuesta>>("api/Docente/perfil/materias", token);
 
-            if (respuestaDocente.IsSuccessStatusCode)
+            if (!respuestaDocente.Error)
             {
-                materiasDocente = await respuestaDocente.Content.ReadFromJsonAsync<List<MateriaDocenteRespuesta>>() ?? new List<MateriaDocenteRespuesta>();
+                materiasDocente = respuestaDocente.Respuesta ?? new List<MateriaDocenteRespuesta>();
             }
         }
         catch
@@ -1065,19 +1000,13 @@ private void SeleccionarArchivoMaterial(InputFileChangeEventArgs e)
         if (string.IsNullOrEmpty(token) || perfil == null)
             return;
 
-        using var request = new HttpRequestMessage(
-            HttpMethod.Get,
-            "api/Docente/perfil/academias");
+        var respuesta = await Http.GetAsync<List<AcademiaMaterialDTO>>(
+            "api/Docente/perfil/academias",
+            token);
 
-        request.Headers.Authorization =
-            new AuthenticationHeaderValue("Bearer", token);
-
-        var respuesta = await Http.SendAsync(request);
-
-        if (respuesta.IsSuccessStatusCode)
+        if (!respuesta.Error)
         {
-            academiasDocente =
-                await respuesta.Content.ReadFromJsonAsync<List<AcademiaMaterialDTO>>()
+            academiasDocente = respuesta.Respuesta
                 ?? new List<AcademiaMaterialDTO>();
         }
     }
@@ -1125,13 +1054,9 @@ private void SeleccionarArchivoMaterial(InputFileChangeEventArgs e)
                 PrecioPorHora = precioMateria
             };
 
-            using var request = new HttpRequestMessage(HttpMethod.Post, "api/Docente/perfil/materias");
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            request.Content = JsonContent.Create(datos);
+            var respuesta = await Http.PostAsync("api/Docente/perfil/materias", datos, token);
 
-            var respuesta = await Http.SendAsync(request);
-
-            if (respuesta.IsSuccessStatusCode)
+            if (!respuesta.Error)
             {
                 guardadoCorrectamente = true;
                 mensaje = "Materia agregada correctamente.";
@@ -1142,7 +1067,9 @@ private void SeleccionarArchivoMaterial(InputFileChangeEventArgs e)
             }
             else
             {
-                var detalle = await respuesta.Content.ReadAsStringAsync();
+                var detalle = !string.IsNullOrWhiteSpace(respuesta.CuerpoError)
+                    ? respuesta.CuerpoError
+                    : respuesta.Mensaje;
                 guardadoCorrectamente = false;
                 mensaje = $"No se pudo agregar la materia: {detalle}";
             }
@@ -1167,11 +1094,8 @@ private void SeleccionarArchivoMaterial(InputFileChangeEventArgs e)
             }
 
             var nivel = Uri.EscapeDataString(materia.Nivel);
-            using var request = new HttpRequestMessage(HttpMethod.Delete, $"api/Docente/perfil/materias/{materia.MateriaId}?nivel={nivel}");
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-            var respuesta = await Http.SendAsync(request);
-            if (respuesta.IsSuccessStatusCode)
+            var respuesta = await Http.DeleteAsync($"api/Docente/perfil/materias/{materia.MateriaId}?nivel={nivel}", token);
+            if (!respuesta.Error)
             {
                 guardadoCorrectamente = true;
                 mensaje = "Materia eliminada correctamente.";
@@ -1179,7 +1103,9 @@ private void SeleccionarArchivoMaterial(InputFileChangeEventArgs e)
             }
             else
             {
-                var detalle = await respuesta.Content.ReadAsStringAsync();
+                var detalle = !string.IsNullOrWhiteSpace(respuesta.CuerpoError)
+                    ? respuesta.CuerpoError
+                    : respuesta.Mensaje;
                 mensaje = $"No se pudo eliminar la materia: {detalle}";
             }
         }

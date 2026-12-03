@@ -1,7 +1,7 @@
 @page "/profesores"
+@using System.Globalization
 @using UDX.Shared.DTOs
-@using System.Net.Http.Json
-@inject HttpClient Http
+@inject IHttpService Http
 @inject NavigationManager Navigation
 
 <PageTitle>Profesores disponibles</PageTitle>
@@ -340,10 +340,10 @@
                 query.Add($"ubicacion={Uri.EscapeDataString(filtroUbicacion)}");
 
             if (filtroMaxPrecio < 25000)
-                query.Add($"maxPrecio={filtroMaxPrecio}");
+                query.Add($"maxPrecio={filtroMaxPrecio.ToString(CultureInfo.InvariantCulture)}");
 
             if (filtroMinRating > 0)
-                query.Add($"minRating={filtroMinRating}");
+                query.Add($"minRating={filtroMinRating.ToString(CultureInfo.InvariantCulture)}");
 
             if (filtroSoloVerificados)
                 query.Add("soloVerificados=true");
@@ -356,11 +356,18 @@
                 : "";
 
             var respuesta =
-                await Http.GetFromJsonAsync<ProfesoresPaginadosDto>(
+                await Http.GetAsync<ProfesoresPaginadosDto>(
                     $"api/Docente/buscar{queryString}"
                 );
 
-            profesores = respuesta?.Items ?? new List<ProfesorDto>();
+            if (respuesta.Error)
+            {
+                mensajeError = "No se pudieron cargar los profesores.";
+            }
+            else
+            {
+                profesores = respuesta.Respuesta?.Items ?? new List<ProfesorDto>();
+            }
         }
         catch (Exception)
         {

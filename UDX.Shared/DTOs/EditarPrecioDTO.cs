@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace UDX.Server.DTOs
+namespace UDX.Shared.DTOs
 {
     public class EditarPrecioDTO
     {
