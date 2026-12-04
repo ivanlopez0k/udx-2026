@@ -285,9 +285,9 @@ else
                                 {
                                     <tr>
                                         <td>@clase.ScheduledAt.ToString("dd/MM/yyyy HH:mm")</td>
-                                        <td>@clase.ParentName</td>
+                                        <td>@(!string.IsNullOrWhiteSpace(clase.HijoName) ? clase.HijoName : $"Hijo de {clase.ParentName}")</td>
                                         <td>@clase.SubjectName</td>
-                                        <td>@clase.Duration min</td>
+                                        <td>@(clase.Duration == 1 ? "1 hora" : $"{clase.Duration} horas")</td>
                                         <td>
                                             <span class="badge badge-outline">
                                                 @clase.Status
@@ -380,7 +380,7 @@ else
             .GroupBy(c => c.HijoId)
             .Select(g => g.First()))
         {
-            <option value="@alumno.HijoId">@alumno.HijoName</option>
+            <option value="@alumno.HijoId">@(!string.IsNullOrWhiteSpace(alumno.HijoName) ? alumno.HijoName : $"Hijo de {alumno.ParentName}")</option>
         }
     </InputSelect>
 </div>

@@ -126,10 +126,6 @@
 
                     <!-- User Flyout Dropdown -->
                     <div class="user-flyout-menu @(userMenuAbierto ? "open" : "")">
-                        <div class="flyout-user-meta">
-                            <strong>@nombreUsuario</strong>
-                            <span class="flyout-badge">@(string.IsNullOrWhiteSpace(rolUsuario) ? "Usuario" : rolUsuario)</span>
-                        </div>
                         <div class="flyout-divider"></div>
                         <a href="@ObtenerRutaPanel()" class="flyout-item" @onclick="CerrarMenus">
                             <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">

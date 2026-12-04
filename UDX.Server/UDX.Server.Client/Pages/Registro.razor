@@ -134,6 +134,21 @@
                         />
                     </div>
 
+                    @if (rolSeleccionado == 0)
+                    {
+                        <div class="form-group">
+                            <label class="form-label" for="regHijoName">Nombre del hijo/a <span style="color: var(--danger);">*</span></label>
+                            <input 
+                                type="text" 
+                                id="regHijoName" 
+                                class="form-control" 
+                                placeholder="Ej: Joaquín" 
+                                @bind="nombreHijo"
+                                required 
+                            />
+                        </div>
+                    }
+
                     @if (rolSeleccionado == 1)
                     {
                         <div class="form-group">
@@ -206,6 +221,7 @@
     private string nombre = "";
     private string email = "";
     private string telefono = "";
+    private string nombreHijo = "";
     private string codigoAcademia = "";
     private string password = "";
     private bool aceptaTerminos = false;
@@ -221,6 +237,12 @@
         if (string.IsNullOrWhiteSpace(nombre) || string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
         {
             mensaje = "Por favor completá todos los campos obligatorios.";
+            return;
+        }
+
+        if (rolSeleccionado == 0 && string.IsNullOrWhiteSpace(nombreHijo))
+        {
+            mensaje = "Ingresá el nombre del hijo/a para continuar.";
             return;
         }
 
@@ -240,7 +262,8 @@
                 Password = password,
                 Name = nombre.Trim(),
                 Phone = telefono.Trim(),
-                Role = rolSeleccionado,
+                Role = rolSeleccionado == 2 ? 3 : rolSeleccionado,
+                HijoName = rolSeleccionado == 0 ? nombreHijo.Trim() : null,
                 AcademyCode = (rolSeleccionado == 1 && !string.IsNullOrWhiteSpace(codigoAcademia)) ? codigoAcademia.Trim() : null
             };
 
