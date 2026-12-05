@@ -432,6 +432,26 @@ else
     {
         if (firstRender)
         {
+            // Si no es padre, va a su panel (mismas comparaciones que ObtenerRutaPanel del Navbar).
+            // Va antes de cargar nada: CargarFotoPadre recibiría 403 y mandaría al login.
+            var rol = await JS.InvokeAsync<string?>("localStorage.getItem", "role")
+                      ?? await JS.InvokeAsync<string?>("localStorage.getItem", "udx_role");
+
+            if (string.Equals(rol, "Docente", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(rol, "TEACHER", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(rol, "Profesor", StringComparison.OrdinalIgnoreCase))
+            {
+                Navigation.NavigateTo("/perfil-doc");
+                return;
+            }
+
+            if (string.Equals(rol, "Academia", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(rol, "ACADEMY", StringComparison.OrdinalIgnoreCase))
+            {
+                Navigation.NavigateTo("/perfil-academia");
+                return;
+            }
+
             await CargarPerfil();
             await CargarFotoPadre();
         }
