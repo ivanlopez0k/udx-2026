@@ -2,11 +2,13 @@
 @using System.Globalization
 @using UDX.Shared.DTOs
 @inject IHttpService Http
+@inject IJSRuntime JS
 @inject NavigationManager Navigation
 
 <PageTitle>Profesores disponibles</PageTitle>
 
-<div class="search-page-layout profesores-page">
+<div class="container">
+    <div class="search-page-layout profesores-page">
 
     @* PANEL DE FILTROS *@
     <aside class="filter-sidebar-box">
@@ -118,7 +120,6 @@
         </form>
     </aside>
 
-
     @* RESULTADOS *@
     <main class="profesores-results">
 
@@ -138,17 +139,31 @@
         </header>
 
         <div class="profesores-results-heading">
-            <div>
+            <div class="profesores-results-heading-left">
                 <h2>Docentes registrados</h2>
 
-                @if (!cargando && string.IsNullOrEmpty(mensajeError))
+                @if (!cargando && string.IsNullOrEmpty(mensajeError) && totalItems > 0)
                 {
+                    var desde = (paginaActual - 1) * pageSize + 1;
+                    var hasta = Math.Min(paginaActual * pageSize, totalItems);
                     <span class="profesores-results-count">
-                        @profesores.Count @(profesores.Count == 1
-                            ? "profesor encontrado"
-                            : "profesores encontrados")
+                        Mostrando @desde - @hasta de @totalItems
+                        @(totalItems == 1 ? " profesor" : " profesores")
                     </span>
                 }
+            </div>
+            <div class="profesores-results-heading-right">
+                <label class="form-label">Mostrar</label>
+                <select class="form-control form-control-sm page-size-select"
+                        @bind="pageSize"
+                        @bind:event="onchange"
+                        @bind:after="() => CambiarPagina(1)">
+                    @foreach (var opcion in pageSizeOptions)
+                    {
+                        <option value="@opcion">@opcion</option>
+                    }
+                </select>
+                <span class="texto-por-pagina">por página</span>
             </div>
         </div>
 
@@ -292,11 +307,48 @@
                 }
 
             </div>
+
+            <div class="profesores-paginacion">
+                <div class="profesores-paginacion-info">
+                    Página @paginaActual de @totalPaginas · @totalItems
+                    @(totalItems == 1 ? " profesor" : " profesores")
+                </div>
+
+                <div class="profesores-paginacion-numeros">
+                    <button class="btn btn-outline"
+                            @onclick="() => CambiarPagina(paginaActual - 1)"
+                            disabled="@(paginaActual <= 1 || cargando || totalPaginas == 0)">
+                        ← Anterior
+                    </button>
+
+                    @foreach (var p in PaginasVisibles())
+                    {
+                        if (p == null)
+                        {
+                            <span class="profesores-paginacion-ellipsis">…</span>
+                        }
+                        else
+                        {
+                            <button class="btn-outline"
+                                    @onclick="() => CambiarPagina(p!.Value)"
+                                    disabled="@cargando">
+                                @p
+                            </button>
+                        }
+                    }
+
+                    <button class="btn btn-outline"
+                            @onclick="() => CambiarPagina(paginaActual + 1)"
+                            disabled="@(paginaActual >= totalPaginas || cargando || totalPaginas == 0)">
+                        Siguiente →
+                    </button>
+                </div>
+            </div>
         }
 
     </main>
 </div>
-
+</div>
 
 @code {
     [SupplyParameterFromQuery(Name = "materia")]
@@ -304,13 +356,22 @@
 
     private List<ProfesorDto> profesores = new();
 
+    // Filtros
     private string filtroMateria = "";
     private string filtroUbicacion = "";
     private decimal filtroMaxPrecio = 25000;
     private double filtroMinRating = 0;
-    private bool filtroSoloVerificados = false;
+    private bool filtroSoloVerificados;
     private string filtroOrden = "rating_desc";
 
+    // Paginación
+    private int paginaActual = 1;
+    private int pageSize = 12;
+    private readonly int[] pageSizeOptions = { 12, 24, 48 };
+    private int totalPaginas;
+    private int totalItems;
+
+    // Estado de la página
     private bool cargando = true;
     private string mensajeError = "";
 
@@ -324,50 +385,112 @@
         await CargarProfesores();
     }
 
-    private async Task CargarProfesores()
+    // Carga inicial y aplicación de filtros.
+    private Task CargarProfesores()
     {
+        return CargarPagina(1);
+    }
+
+    // Construye los parámetros de búsqueda.
+    private List<string> ConstruirQuery()
+    {
+        var query = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(filtroMateria))
+        {
+            query.Add(
+                $"materia={Uri.EscapeDataString(filtroMateria)}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(filtroUbicacion))
+        {
+            query.Add(
+                $"ubicacion={Uri.EscapeDataString(filtroUbicacion)}");
+        }
+
+        if (filtroMaxPrecio < 25000)
+        {
+            query.Add(
+                $"maxPrecio={filtroMaxPrecio.ToString(CultureInfo.InvariantCulture)}");
+        }
+
+        if (filtroMinRating > 0)
+        {
+            query.Add(
+                $"minRating={filtroMinRating.ToString(CultureInfo.InvariantCulture)}");
+        }
+
+        if (filtroSoloVerificados)
+        {
+            query.Add("soloVerificados=true");
+        }
+
+        if (!string.IsNullOrWhiteSpace(filtroOrden))
+        {
+            query.Add(
+                $"orden={Uri.EscapeDataString(filtroOrden)}");
+        }
+
+        query.Add($"page={paginaActual}");
+        query.Add($"pageSize={pageSize}");
+
+        return query;
+    }
+
+    // Carga profesores para la página solicitada.
+    private async Task CargarPagina(int pagina)
+    {
+        if (pagina < 1 || (totalPaginas > 0 && pagina > totalPaginas))
+        {
+            return;
+        }
+
+        paginaActual = pagina;
         cargando = true;
         mensajeError = "";
 
         try
         {
-            var query = new List<string>();
-
-            if (!string.IsNullOrWhiteSpace(filtroMateria))
-                query.Add($"materia={Uri.EscapeDataString(filtroMateria)}");
-
-            if (!string.IsNullOrWhiteSpace(filtroUbicacion))
-                query.Add($"ubicacion={Uri.EscapeDataString(filtroUbicacion)}");
-
-            if (filtroMaxPrecio < 25000)
-                query.Add($"maxPrecio={filtroMaxPrecio.ToString(CultureInfo.InvariantCulture)}");
-
-            if (filtroMinRating > 0)
-                query.Add($"minRating={filtroMinRating.ToString(CultureInfo.InvariantCulture)}");
-
-            if (filtroSoloVerificados)
-                query.Add("soloVerificados=true");
-
-            if (!string.IsNullOrWhiteSpace(filtroOrden))
-                query.Add($"orden={Uri.EscapeDataString(filtroOrden)}");
-
-            var queryString = query.Count > 0
-                ? "?" + string.Join("&", query)
-                : "";
+            var query = ConstruirQuery();
+            var queryString = "?" + string.Join("&", query);
 
             var respuesta =
-                await Http.GetAsync<ProfesoresPaginadosDto>(
-                    $"api/Docente/buscar{queryString}"
-                );
+                await Http.GetAsync<BusquedaDocenteResponseDTO>(
+                    $"api/Docente/buscar{queryString}");
 
             if (respuesta.Error)
             {
                 mensajeError = "No se pudieron cargar los profesores.";
+                return;
             }
-            else
-            {
-                profesores = respuesta.Respuesta?.Items ?? new List<ProfesorDto>();
-            }
+
+            var resultado = respuesta.Respuesta;
+
+            // Mapear DocenteDTO a ProfesorDto
+                profesores = resultado?.Items?.Select(d => new ProfesorDto
+                {
+                    Id = d.Id,
+                    Nombre = d.Nombre,
+                    Location = d.Location,
+                    HourlyRate = d.HourlyRate,
+                    RatingAvg = d.RatingAvg,
+                    RatingCount = d.RatingCount,
+                    Verified = d.Verified,
+                    Availability = d.Availability,
+                    Materias = d.Materias,
+                    Foto = d.Foto
+                }).ToList() ?? new List<ProfesorDto>();
+            totalItems = resultado?.Total ?? 0;
+
+            totalPaginas = resultado?.PageSize > 0
+                ? (int)Math.Ceiling(
+                    (double)resultado.Total / resultado.PageSize)
+                : 0;
+
+            paginaActual = resultado?.Page ?? pagina;
+
+            await ScrollAlInicio();
+            await SincronizarUrl();
         }
         catch (Exception)
         {
@@ -379,6 +502,19 @@
         }
     }
 
+    private async Task ScrollAlInicio()
+    {
+        await JS.InvokeVoidAsync("scrollTo", 0, 0);
+    }
+
+    private async Task SincronizarUrl()
+    {
+        var query = ConstruirQuery();
+        var queryString = "?" + string.Join("&", query);
+        Navigation.NavigateTo($"/profesores{queryString}", forceLoad: false);
+    }
+
+    // Restablece todos los filtros.
     private async Task LimpiarFiltros()
     {
         filtroMateria = "";
@@ -388,9 +524,74 @@
         filtroSoloVerificados = false;
         filtroOrden = "rating_desc";
 
-        await CargarProfesores();
+        await CargarPagina(1);
     }
 
+    // Cambia la página de resultados.
+    private Task CambiarPagina(int pagina)
+    {
+        if (pagina == paginaActual ||
+            pagina < 1 ||
+            pagina > totalPaginas)
+        {
+            return Task.CompletedTask;
+        }
+
+        return CargarPagina(pagina);
+    }
+
+    // Calcula los números de página que se muestran.
+    private List<int?> PaginasVisibles()
+    {
+        var resultado = new List<int?>();
+
+        if (totalPaginas <= 0)
+        {
+            return resultado;
+        }
+
+        // Si hay pocas páginas, mostrarlas todas.
+        if (totalPaginas <= 7)
+        {
+            for (var i = 1; i <= totalPaginas; i++)
+            {
+                resultado.Add(i);
+            }
+
+            return resultado;
+        }
+
+        // Primera página.
+        resultado.Add(1);
+
+        var inicio = Math.Max(2, paginaActual - 1);
+        var fin = Math.Min(totalPaginas - 1, paginaActual + 1);
+
+        // Separador al comienzo.
+        if (inicio > 2)
+        {
+            resultado.Add(null);
+        }
+
+        // Páginas cercanas a la actual.
+        for (var i = inicio; i <= fin; i++)
+        {
+            resultado.Add(i);
+        }
+
+        // Separador al final.
+        if (fin < totalPaginas - 1)
+        {
+            resultado.Add(null);
+        }
+
+        // Última página.
+        resultado.Add(totalPaginas);
+
+        return resultado;
+    }
+
+    // Navega al perfil del docente.
     private void IrAlPerfil(int docenteId)
     {
         Navigation.NavigateTo($"/profesores/{docenteId}");
