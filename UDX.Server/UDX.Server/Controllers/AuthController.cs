@@ -75,7 +75,7 @@ namespace UDX.Server.Controllers
                 ? GenerateAcademyCode()
                 : null;
 
-            await _repositorio.RegistrarUsuarioAsync(usuario, academiaOficial?.Id, codigoAcademia, dto.HijoName);
+            await _repositorio.RegistrarUsuarioAsync(usuario, academiaOficial?.Id, codigoAcademia);
 
             return Ok(usuario);
         }

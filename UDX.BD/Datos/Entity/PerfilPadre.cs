@@ -12,7 +12,7 @@ namespace UDX.BD.Datos.Entity
         public int UserId { get; set; }
         public Usuario User { get; set; }
 
-        public int HijoId { get; set; }
+        public int? HijoId { get; set; }
         public Hijo Hijo { get; set; }
 
     }

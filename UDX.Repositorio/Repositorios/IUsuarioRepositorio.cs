@@ -8,7 +8,7 @@ namespace UDX.Repositorio.Repositorios
         Task<bool> ExisteEmailAsync(string emailNormalizado);
         Task<Usuario?> ObtenerPorEmailAsync(string emailNormalizado);
         Task<Academia?> ObtenerAcademiaOficialPorCodigoAsync(string codigoNormalizado);
-        Task<Usuario> RegistrarUsuarioAsync(Usuario usuario, int? academiaOficialId, string? codigoAcademiaGenerado, string? hijoName = null);
+        Task<Usuario> RegistrarUsuarioAsync(Usuario usuario, int? academiaOficialId, string? codigoAcademiaGenerado);
         Task<List<int>> ObtenerIdsMateriasExistentesAsync(List<int> idsMaterias);
         Task<PerfilDocente> RegistrarDocenteConTransaccionAsync(
             Usuario usuario,

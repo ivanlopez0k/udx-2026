@@ -31,6 +31,9 @@ namespace UDX.BD.Datos.Entity
         public int ParentId { get; set; }
         public PerfilPadre Parent { get; set; }
 
+        public int? HijoId { get; set; }
+        public Hijo? Hijo { get; set; }
+
         public int? AcademyId { get; set; }
         public Academia? Academy { get; set; }
 

@@ -34,8 +34,7 @@ namespace UDX.Repositorio.Repositorios
         public async Task<Usuario> RegistrarUsuarioAsync(
             Usuario usuario,
             int? academiaOficialId,
-            string? codigoAcademiaGenerado,
-            string? hijoName = null)
+            string? codigoAcademiaGenerado)
         {
             _context.Usuarios.Add(usuario);
             await _context.SaveChangesAsync();
@@ -124,20 +123,10 @@ namespace UDX.Repositorio.Repositorios
             }
             else if (usuario.Role == Usuario.Rol.PARENT)
             {
-                var hijo = new Hijo
-                {
-                    Name = !string.IsNullOrWhiteSpace(hijoName) ? hijoName.Trim() : "",
-                    Grade = "",
-                    ParentId = usuario.Id
-                };
-
-                _context.Hijos.Add(hijo);
-                await _context.SaveChangesAsync();
-
                 var perfil = new PerfilPadre
                 {
                     UserId = usuario.Id,
-                    HijoId = hijo.Id,
+                    HijoId = null,
                     Location = "",
                     Verified = false
                 };

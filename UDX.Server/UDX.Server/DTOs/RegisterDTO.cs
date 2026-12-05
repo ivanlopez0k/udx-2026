@@ -19,7 +19,5 @@ namespace UDX.Server.DTOs
         public Usuario.Rol Role { get; set; }
 
         public string? AcademyCode { get; set; }
-
-        public string? HijoName { get; set; }
     }
 }

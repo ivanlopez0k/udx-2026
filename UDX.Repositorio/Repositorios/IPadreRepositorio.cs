@@ -10,5 +10,9 @@ namespace UDX.Repositorio.Repositorios
         Task<bool> ExisteUsuarioAsync(int userId);
         Task<bool> ActualizarFotoPerfilAsync(int userId, string rutaFoto);
         Task<bool> EliminarCuentaAsync(int userId);
+        Task<List<HijoDTO>> ObtenerHijosAsync(int userId);
+        Task<HijoDTO?> AgregarHijoAsync(int userId, HijoCrearDTO dto);
+        Task<bool> ActualizarHijoAsync(int userId, int hijoId, HijoActualizarDTO dto);
+        Task<bool> EliminarHijoAsync(int userId, int hijoId);
     }
 }

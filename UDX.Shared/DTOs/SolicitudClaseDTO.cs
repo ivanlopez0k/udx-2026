@@ -18,6 +18,9 @@ namespace UDX.Shared.DTOs
         public int ParentId { get; set; }
         public string ParentName { get; set; } = "";
 
+        public int? HijoId { get; set; }
+        public string HijoName { get; set; } = "";
+
         public int DocenteId { get; set; }
         public string DocenteName { get; set; } = "";
 
