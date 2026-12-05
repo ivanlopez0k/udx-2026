@@ -275,9 +275,6 @@ public class AcademiaController : ControllerBase
         if (academia.ResponsableId != userId)
             return StatusCode(StatusCodes.Status403Forbidden, "Solo el responsable puede eliminar la academia.");
 
-        if (await _repositorio.TieneClasesAgendadasAsync(academia.Id))
-            return Conflict("No se puede eliminar la academia porque tiene clases agendadas asociadas.");
-
         var eliminada = await _repositorio.EliminarAcademiaAsync(academia.Id);
         if (!eliminada)
             return NotFound("Academia no encontrada.");

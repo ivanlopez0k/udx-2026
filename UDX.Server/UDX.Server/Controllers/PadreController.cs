@@ -178,7 +178,9 @@ namespace UDX.Server.Controllers
 
             var extension = Path.GetExtension(foto.FileName);
 
-            var nombreArchivo = $"usuario_{id}{extension}";
+            // Nombre único por subida: evita que el navegador reutilice la foto
+            // anterior al tener la misma URL (usuario_40.jpg).
+            var nombreArchivo = $"usuario_{id}_{Guid.NewGuid():N}{extension}";
 
             var ruta = Path.Combine(carpeta, nombreArchivo);
 
