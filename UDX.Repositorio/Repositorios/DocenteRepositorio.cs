@@ -21,6 +21,8 @@ namespace UDX.Repositorio.Repositorios
             bool? soloVerificados,
             string? disponibilidad,
             string? orden,
+            string? ciclo,
+            bool? particulares,
             int page,
             int pageSize)
         {
@@ -68,6 +70,28 @@ namespace UDX.Repositorio.Repositorios
             if (!string.IsNullOrEmpty(disponibilidad))
             {
                 query = query.Where(p => p.Availability.ToLower().Contains(disponibilidad.ToLower()));
+            }
+
+            // Ciclo primario: los niveles/grados se guardan como texto "1" a "7".
+            // La lista se arma acá para que EF la traduzca a un IN (...) en SQL.
+            string[]? nivelesCiclo = ciclo?.Trim().ToLowerInvariant() switch
+            {
+                "primer" => new[] { "1", "2", "3" },
+                "segundo" => new[] { "4", "5", "6", "7" },
+                _ => null
+            };
+
+            if (nivelesCiclo != null)
+            {
+                query = query.Where(p => p.DocentesMaterias.Any(dm =>
+                    nivelesCiclo.Contains(dm.Level) || nivelesCiclo.Contains(dm.Materia.Grade)));
+            }
+
+            // Particulares: sin membresía activa en ninguna academia oficial (la personal no cuenta)
+            if (particulares == true)
+            {
+                query = query.Where(p => !p.DocentesAcademias.Any(da =>
+                    da.IsActive && !da.Academy.IsPersonal));
             }
 
             query = orden?.ToLower() switch
