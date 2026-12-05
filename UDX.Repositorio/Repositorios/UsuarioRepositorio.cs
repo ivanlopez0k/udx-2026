@@ -123,20 +123,10 @@ namespace UDX.Repositorio.Repositorios
             }
             else if (usuario.Role == Usuario.Rol.PARENT)
             {
-                var hijo = new Hijo
-                {
-                    Name = "",
-                    Grade = "",
-                    ParentId = usuario.Id
-                };
-
-                _context.Hijos.Add(hijo);
-                await _context.SaveChangesAsync();
-
                 var perfil = new PerfilPadre
                 {
                     UserId = usuario.Id,
-                    HijoId = hijo.Id,
+                    HijoId = null,
                     Location = "",
                     Verified = false
                 };

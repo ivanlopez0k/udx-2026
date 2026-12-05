@@ -109,6 +109,33 @@ public class ClaseAgendadaController : ControllerBase
         return Ok(MapearDTO(clase));
     }
 
+    // DELETE: api/ClaseAgendada/{id} (solo DOCENTE propietario)
+    [Authorize(Roles = "TEACHER")]
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Eliminar(int id)
+    {
+        var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
+        var clase = await _repositorio.ObtenerConDetallePorIdAsync(id);
+
+        if (clase == null)
+            return NotFound("No se encontró la clase.");
+
+        if (clase.Teacher.UserId != userId)
+            return StatusCode(StatusCodes.Status403Forbidden, "No podés eliminar clases de otro docente.");
+
+        var resultado = await _repositorio.EliminarClaseAsync(id);
+
+        return resultado switch
+        {
+            ResultadoEliminarClase.NoEncontrada =>
+                NotFound("No se encontró la clase."),
+            ResultadoEliminarClase.TienePagos =>
+                Conflict("No se puede eliminar la clase porque tiene pagos registrados."),
+            _ => NoContent()
+        };
+    }
+
     // PUT: api/ClaseAgendada/{id}/estado (solo DOCENTE propietario)
     [Authorize(Roles = "TEACHER")]
     [HttpPut("{id:int}/estado")]
@@ -164,8 +191,8 @@ public class ClaseAgendadaController : ControllerBase
         RequestId = c.RequestId,
         ParentId = c.ParentId,
         ParentName = c.Parent?.User?.Name ?? "",
-        HijoId = c.Parent?.HijoId ?? 0,
-        HijoName = c.Parent?.Hijo?.Name ?? "",
+        HijoId = c.HijoId ?? c.Parent?.HijoId ?? 0,
+        HijoName = c.Hijo?.Name ?? c.Parent?.Hijo?.Name ?? "",
         TeacherId = c.TeacherId,
         TeacherName = c.Teacher?.User?.Name ?? "",
         SubjectId = c.SubjectId,

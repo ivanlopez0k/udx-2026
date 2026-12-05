@@ -32,6 +32,15 @@ namespace UDX.Repositorio.Repositorios
                 .FirstOrDefaultAsync(p => p.Id == docenteId);
         }
 
+        public async Task<Hijo?> ObtenerHijoDelPadreAsync(int hijoId, int parentUserId)
+        {
+            return await _context.Hijos
+                .AsNoTracking()
+                .FirstOrDefaultAsync(h =>
+                    h.Id == hijoId &&
+                    h.ParentId == parentUserId);
+        }
+
         public async Task<bool> TieneAcademiaActivaAsync(int docenteId)
         {
             return await _context.DocentesAcademias
@@ -99,6 +108,8 @@ namespace UDX.Repositorio.Repositorios
                     Modalidad = s.Modalidad.ToString(),
                     ParentId = s.ParentId,
                     ParentName = s.Parent.User.Name,
+                    HijoId = s.HijoId,
+                    HijoName = s.Hijo != null ? s.Hijo.Name : "",
                     DocenteId = s.DocenteId,
                     DocenteName = s.Docente.User.Name,
                     AcademyId = s.AcademyId,
@@ -115,6 +126,7 @@ namespace UDX.Repositorio.Repositorios
             var solicitudes = await _context.SolicitudesClases
                 .AsNoTracking()
                 .Include(s => s.Parent).ThenInclude(p => p.User)
+                .Include(s => s.Hijo)
                 .Include(s => s.Docente).ThenInclude(d => d.User)
                 .Include(s => s.Academy)
                 .Include(s => s.Materia)
@@ -130,6 +142,7 @@ namespace UDX.Repositorio.Repositorios
             return await _context.SolicitudesClases
                 .AsNoTracking()
                 .Include(s => s.Parent).ThenInclude(p => p.User)
+                .Include(s => s.Hijo)
                 .Include(s => s.Docente).ThenInclude(d => d.User)
                 .Include(s => s.Academy)
                 .Include(s => s.Materia)
@@ -175,6 +188,45 @@ namespace UDX.Repositorio.Repositorios
             await _context.SaveChangesAsync();
         }
 
+        public async Task<ResultadoEliminarSolicitud> EliminarSolicitudAsync(int solicitudId)
+        {
+            var solicitud = await _context.SolicitudesClases
+                .FirstOrDefaultAsync(s => s.Id == solicitudId);
+
+            if (solicitud == null)
+            {
+                return ResultadoEliminarSolicitud.NoEncontrada;
+            }
+
+            // Una solicitud aceptada genera una clase agendada. La clase se elimina
+            // junto con la solicitud para no dejar una clase "huérfana" que apunte a
+            // una solicitud inexistente. Si la clase ya tiene pagos asociados, no se
+            // puede borrar sin afectar el historial contable.
+            var clases = await _context.ClasesAgendadas
+                .Where(c => c.RequestId == solicitudId)
+                .ToListAsync();
+
+            if (clases.Count > 0)
+            {
+                var claseIds = clases.Select(c => c.Id).ToList();
+
+                var tienePagos = await _context.PagosDocentes
+                    .AnyAsync(p => claseIds.Contains(p.ClaseAgendadaId));
+
+                if (tienePagos)
+                {
+                    return ResultadoEliminarSolicitud.TienePagos;
+                }
+
+                _context.ClasesAgendadas.RemoveRange(clases);
+            }
+
+            _context.SolicitudesClases.Remove(solicitud);
+            await _context.SaveChangesAsync();
+
+            return ResultadoEliminarSolicitud.Eliminada;
+        }
+
         private static SolicitudClaseDTO MapearDTO(SolicitudClase s) => new()
         {
             Id = s.Id,
@@ -187,6 +239,8 @@ namespace UDX.Repositorio.Repositorios
             Modalidad = s.Modalidad.ToString(),
             ParentId = s.ParentId,
             ParentName = s.Parent?.User?.Name ?? "",
+            HijoId = s.HijoId,
+            HijoName = s.Hijo?.Name ?? "",
             DocenteId = s.DocenteId,
             DocenteName = s.Docente?.User?.Name ?? "",
             AcademyId = s.AcademyId,
