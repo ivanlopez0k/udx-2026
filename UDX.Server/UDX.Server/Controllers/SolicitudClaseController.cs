@@ -47,6 +47,16 @@ public class SolicitudClaseController : ControllerBase
         if (parent.UserId != userId)
             return StatusCode(StatusCodes.Status403Forbidden, "No podés crear solicitudes para otro padre.");
 
+        if (!dto.HijoId.HasValue || dto.HijoId.Value <= 0)
+            return BadRequest("Debés seleccionar qué hijo/a tomará la clase.");
+
+        var hijo = await _repositorio.ObtenerHijoDelPadreAsync(
+            dto.HijoId.Value,
+            parent.UserId);
+
+        if (hijo == null)
+            return BadRequest("El hijo seleccionado no pertenece a tu perfil.");
+
         var docente = await _repositorio.ObtenerPerfilDocentePorIdAsync(dto.DocenteId);
 
         if (docente == null)
@@ -88,6 +98,7 @@ public class SolicitudClaseController : ControllerBase
             Message = dto.Message,
             Modalidad = modalidad,
             ParentId = dto.ParentId,
+            HijoId = hijo.Id,
             DocenteId = dto.DocenteId,
             MateriaId = dto.MateriaId,
             Level = dto.Level,
@@ -194,6 +205,8 @@ public class SolicitudClaseController : ControllerBase
             Modalidad = solicitud.Modalidad.ToString(),
             ParentId = solicitud.ParentId,
             ParentName = solicitud.Parent?.User?.Name ?? "",
+            HijoId = solicitud.HijoId,
+            HijoName = solicitud.Hijo?.Name ?? "",
             DocenteId = solicitud.DocenteId,
             DocenteName = solicitud.Docente?.User?.Name ?? "",
             AcademyId = solicitud.AcademyId,
@@ -204,6 +217,37 @@ public class SolicitudClaseController : ControllerBase
         };
 
         return Ok(dto);
+    }
+
+    // DELETE: api/SolicitudClase/{id} (padre o docente propietario)
+    [Authorize]
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Eliminar(int id)
+    {
+        var userId = int.Parse(
+            User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
+        var solicitud = await _repositorio.ObtenerConDetallePorIdAsync(id);
+
+        if (solicitud == null)
+            return NotFound("No se encontró la solicitud.");
+
+        bool esPadre = solicitud.Parent.UserId == userId;
+        bool esDocente = solicitud.Docente.UserId == userId;
+
+        if (!esPadre && !esDocente)
+            return Forbid();
+
+        var resultado = await _repositorio.EliminarSolicitudAsync(id);
+
+        return resultado switch
+        {
+            ResultadoEliminarSolicitud.NoEncontrada =>
+                NotFound("No se encontró la solicitud."),
+            ResultadoEliminarSolicitud.TienePagos =>
+                Conflict("No se puede eliminar la solicitud porque la clase asociada tiene pagos registrados."),
+            _ => NoContent()
+        };
     }
 
     // PUT: api/SolicitudClase/{id}/estado
@@ -275,6 +319,7 @@ public class SolicitudClaseController : ControllerBase
                     : solicitud.Docente.Location,
                 RequestId = solicitud.Id,
                 ParentId = solicitud.ParentId,
+                HijoId = solicitud.HijoId,
                 TeacherId = solicitud.DocenteId,
                 SubjectId = solicitud.MateriaId,
                 AcademyId = academia.Id,

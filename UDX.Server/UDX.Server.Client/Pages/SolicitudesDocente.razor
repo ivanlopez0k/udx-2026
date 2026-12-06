@@ -72,6 +72,11 @@
                             </div>
 
                             <div class="col-md-6 mb-2">
+                                <strong>Hijo/a:</strong>
+                                @(string.IsNullOrWhiteSpace(solicitud.HijoName) ? "—" : solicitud.HijoName)
+                            </div>
+
+                            <div class="col-md-6 mb-2">
                                 <strong>Grado:</strong>
                                 @solicitud.Level
                             </div>
@@ -139,6 +144,13 @@
                                     disabled="@procesando">
                                 Rechazar solicitud
                             </button>
+
+                            <button class="btn btn-outline-danger"
+                                    type="button"
+                                    disabled="@procesando"
+                                    @onclick="() => MostrarConfirmacionEliminarSolicitud(solicitud)">
+                                Eliminar
+                            </button>
                         </div>
 
                     </div>
@@ -163,10 +175,12 @@
                     <thead>
                         <tr>
                             <th>Padre</th>
+                            <th>Hijo/a</th>
                             <th>Materia</th>
                             <th>Fecha de clase</th>
                             <th>Academia</th>
                             <th>Estado</th>
+                            <th>Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -174,6 +188,7 @@
                         {
                             <tr>
                                 <td>@solicitud.ParentName</td>
+                                <td>@(string.IsNullOrWhiteSpace(solicitud.HijoName) ? "—" : solicitud.HijoName)</td>
                                 <td>@solicitud.MateriaName</td>
                                 <td>
                                     @solicitud.Schedule.ToString("dd/MM/yyyy HH:mm")
@@ -199,12 +214,70 @@
                                         </span>
                                     }
                                 </td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline-danger"
+                                            type="button"
+                                            disabled="@procesando"
+                                            @onclick="() => MostrarConfirmacionEliminarSolicitud(solicitud)">
+                                        Eliminar
+                                    </button>
+                                </td>
                             </tr>
                         }
                     </tbody>
                 </table>
             </div>
         }
+    }
+
+    @if (solicitudAEliminar != null)
+    {
+        <div class="modal-overlay active" @onclick="CancelarEliminarSolicitud">
+            <div class="modal-card" style="max-width: 480px;"
+                 @onclick:stopPropagation="true">
+
+                <div class="modal-header">
+                    <h3 class="modal-title" style="color: #991b1b;">
+                        Eliminar solicitud
+                    </h3>
+
+                    <button type="button" class="modal-close-btn"
+                            @onclick="CancelarEliminarSolicitud">
+                        &times;
+                    </button>
+                </div>
+
+                <div class="modal-body">
+                    <p style="color: var(--slate-700);">
+                        ¿Seguro que querés eliminar la solicitud de
+                        <strong>@solicitudAEliminar.ParentName</strong>
+                        para <strong>@solicitudAEliminar.MateriaName</strong>?
+                    </p>
+
+                    @if (solicitudAEliminar.Status == "ACCEPTED")
+                    {
+                        <p style="color: #b91c1c; font-weight: 600;">
+                            También se eliminará la clase agendada asociada.
+                        </p>
+                    }
+                </div>
+
+                <div class="modal-footer" style="justify-content: flex-end; gap: 0.75rem;">
+                    <button type="button" class="btn btn-outline"
+                            disabled="@procesando"
+                            @onclick="CancelarEliminarSolicitud">
+                        Cancelar
+                    </button>
+
+                    <button type="button" class="btn btn-primary"
+                            style="background: #dc2626;"
+                            disabled="@procesando"
+                            @onclick="EliminarSolicitudConfirmada">
+                        @(procesando ? "Eliminando..." : "Sí, eliminar")
+                    </button>
+                </div>
+            </div>
+        </div>
     }
 </div>
 
@@ -218,6 +291,7 @@
     private bool procesando = false;
     private bool mensajeError = false;
     private string mensaje = "";
+    private SolicitudClaseDTO? solicitudAEliminar;
 
     private List<SolicitudClaseDTO> SolicitudesPendientes =>
         solicitudes
@@ -396,6 +470,91 @@
         {
             procesando = false;
         }
+    }
+
+    private void MostrarConfirmacionEliminarSolicitud(SolicitudClaseDTO solicitud)
+    {
+        solicitudAEliminar = solicitud;
+        mensaje = "";
+        mensajeError = false;
+    }
+
+    private void CancelarEliminarSolicitud()
+    {
+        if (procesando)
+        {
+            return;
+        }
+
+        solicitudAEliminar = null;
+    }
+
+    private async Task EliminarSolicitudConfirmada()
+    {
+        if (procesando || solicitudAEliminar == null)
+        {
+            return;
+        }
+
+        var solicitudId = solicitudAEliminar.Id;
+        var mensajeFinal = "";
+        var huboError = false;
+
+        procesando = true;
+        mensaje = "";
+        mensajeError = false;
+
+        try
+        {
+            var token = await ObtenerToken();
+
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                Navigation.NavigateTo("/login");
+                return;
+            }
+
+            var respuesta = await Http.DeleteAsync(
+                $"api/SolicitudClase/{solicitudId}",
+                token);
+
+            if (respuesta.Error)
+            {
+                var detalle = respuesta.CuerpoError?.Trim();
+
+                if (string.IsNullOrWhiteSpace(detalle) ||
+                    detalle.StartsWith("<") ||
+                    detalle.StartsWith("{") ||
+                    detalle.Length > 300)
+                {
+                    detalle = respuesta.Mensaje ?? "";
+                }
+
+                mensajeFinal = string.IsNullOrWhiteSpace(detalle)
+                    ? "No se pudo eliminar la solicitud."
+                    : $"No se pudo eliminar la solicitud: {detalle}";
+                huboError = true;
+            }
+            else
+            {
+                mensajeFinal = "Solicitud eliminada correctamente.";
+            }
+        }
+        catch (Exception ex)
+        {
+            mensajeFinal = $"Error al eliminar la solicitud: {ex.Message}";
+            huboError = true;
+        }
+        finally
+        {
+            procesando = false;
+        }
+
+        solicitudAEliminar = null;
+        await CargarSolicitudes();
+
+        mensaje = mensajeFinal;
+        mensajeError = huboError;
     }
 
     public class PerfilDocenteRespuesta

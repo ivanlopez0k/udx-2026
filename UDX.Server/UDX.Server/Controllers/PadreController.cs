@@ -18,6 +18,70 @@ namespace UDX.Server.Controllers
             _repositorio = repositorio;
         }
 
+        [HttpGet("hijos")]
+        public async Task<IActionResult> ObtenerHijos()
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (userId == null)
+                return Unauthorized();
+            
+            int id = int.Parse(userId);
+
+            var hijos = await _repositorio.ObtenerHijosAsync(id);
+            return Ok(hijos);
+        }
+
+        [HttpPost("hijos")]
+        public async Task<IActionResult> AgregarHijo(HijoCrearDTO dto)
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (userId == null)
+                return Unauthorized();
+
+            int id = int.Parse(userId);
+
+            var hijo = await _repositorio.AgregarHijoAsync(id, dto);
+            return Ok(hijo);
+        }
+
+        [HttpPut("hijos/{hijoId:int}")]
+        public async Task<IActionResult> ActualizarHijo(int hijoId, HijoActualizarDTO dto)
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (userId == null)
+                return Unauthorized();
+
+            int id = int.Parse(userId);
+
+            var resultado = await _repositorio.ActualizarHijoAsync(id, hijoId, dto);
+
+            if (!resultado)
+                return NotFound("No se encontró el hijo.");
+
+            return Ok();
+        }
+
+        [HttpDelete("hijos/{hijoId:int}")]
+        public async Task<IActionResult> EliminarHijo(int hijoId)
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (userId == null)
+                return Unauthorized();
+
+            int id = int.Parse(userId);
+
+            var resultado = await _repositorio.EliminarHijoAsync(id, hijoId);
+
+            if (!resultado)
+                return NotFound("No se encontró el hijo.");
+
+            return Ok();
+        }
+
         [HttpGet("perfil")]
         public async Task<IActionResult> ObtenerPerfil()
         {
@@ -40,8 +104,8 @@ namespace UDX.Server.Controllers
                 Email = perfil.User.Email,
                 Telefono = perfil.User.Phone,
                 Ciudad = perfil.Location,
-                Hijo = perfil.Hijo.Name,
-                Grado = perfil.Hijo.Grade,
+                Hijo = perfil.Hijo?.Name ?? "",
+                Grado = perfil.Hijo?.Grade ?? "",
                 FotoPerfil = perfil.User.FotoPerfil
             });
         }
@@ -114,7 +178,9 @@ namespace UDX.Server.Controllers
 
             var extension = Path.GetExtension(foto.FileName);
 
-            var nombreArchivo = $"usuario_{id}{extension}";
+            // Nombre único por subida: evita que el navegador reutilice la foto
+            // anterior al tener la misma URL (usuario_40.jpg).
+            var nombreArchivo = $"usuario_{id}_{Guid.NewGuid():N}{extension}";
 
             var ruta = Path.Combine(carpeta, nombreArchivo);
 

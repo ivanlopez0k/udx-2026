@@ -182,52 +182,74 @@ namespace UDX.Repositorio.Repositorios
                 ? await _context.Database.BeginTransactionAsync()
                 : null;
 
-            var academia = await _context.Academias
-                .FirstOrDefaultAsync(a => a.Id == id);
-
-            if (academia == null)
+            try
             {
-                return false;
-            }
+                var academia = await _context.Academias
+                    .FirstOrDefaultAsync(a => a.Id == id);
 
-            if (await _context.ClasesAgendadas.AnyAsync(c => c.AcademyId == id))
+                if (academia == null)
+                {
+                    return false;
+                }
+
+                if (await _context.ClasesAgendadas.AnyAsync(c => c.AcademyId == id))
+                {
+                    return false;
+                }
+
+                var membresias = await _context.DocentesAcademias
+                    .Where(da => da.AcademyId == id)
+                    .ToListAsync();
+                if (membresias.Count > 0)
+                {
+                    _context.DocentesAcademias.RemoveRange(membresias);
+                }
+
+                var solicitudes = await _context.SolicitudesClases
+                    .Where(s => s.AcademyId == id)
+                    .ToListAsync();
+                foreach (var solicitud in solicitudes)
+                {
+                    solicitud.AcademyId = null;
+                }
+
+                var contenidos = await _context.Contenidos
+                    .Where(c => c.AcademyId == id)
+                    .ToListAsync();
+                foreach (var contenido in contenidos)
+                {
+                    contenido.AcademyId = null;
+                }
+
+                _context.Academias.Remove(academia);
+                await _context.SaveChangesAsync();
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+
+                return true;
+            }
+            catch (DbUpdateConcurrencyException)
             {
-                return false;
-            }
+                if (transaction != null)
+                {
+                    await transaction.RollbackAsync();
+                }
 
-            var membresias = await _context.DocentesAcademias
-                .Where(da => da.AcademyId == id)
-                .ToListAsync();
-            if (membresias.Count > 0)
+                // Si la academia ya no existe, la eliminación es idempotente.
+                var existe = await _context.Academias.AnyAsync(a => a.Id == id);
+                return !existe;
+            }
+            catch
             {
-                _context.DocentesAcademias.RemoveRange(membresias);
+                if (transaction != null)
+                {
+                    await transaction.RollbackAsync();
+                }
+                throw;
             }
-
-            var solicitudes = await _context.SolicitudesClases
-                .Where(s => s.AcademyId == id)
-                .ToListAsync();
-            foreach (var solicitud in solicitudes)
-            {
-                solicitud.AcademyId = null;
-            }
-
-            var contenidos = await _context.Contenidos
-                .Where(c => c.AcademyId == id)
-                .ToListAsync();
-            foreach (var contenido in contenidos)
-            {
-                contenido.AcademyId = null;
-            }
-
-            _context.Academias.Remove(academia);
-            await _context.SaveChangesAsync();
-
-            if (transaction != null)
-            {
-                await transaction.CommitAsync();
-            }
-
-            return true;
         }
     }
 }

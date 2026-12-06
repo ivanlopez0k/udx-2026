@@ -9,6 +9,7 @@ namespace UDX.Shared.DTOs
         public int ParentId { get; set; }
         public int DocenteId { get; set; }
         
+        public int? HijoId { get; set; }
         public int MateriaId { get; set; }
         public string Level { get; set; } = "";
         public DateTimeOffset Schedule { get; set; }

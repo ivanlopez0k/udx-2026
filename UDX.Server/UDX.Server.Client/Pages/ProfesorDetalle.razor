@@ -106,6 +106,13 @@ else if (docente != null)
             }
         </div>
 
+        @if (sinHijos)
+        {
+            <div class="alert alert-warning mt-3 mb-0">
+                Primero registrá un hijo/a en <a href="/perfil-padre" class="alert-link">tu perfil</a> para poder contratar una clase.
+            </div>
+        }
+
         @if (!string.IsNullOrWhiteSpace(error))
         {
             <div class="alert alert-danger mt-3">
@@ -281,7 +288,18 @@ else if (docente != null)
             Completá los datos para enviar una solicitud al docente.
         </p>
 
-       
+        <div class="mb-3">
+            <label class="form-label">¿Qué hijo/a tomará la clase?</label>
+
+            <select class="form-select" @bind="hijoId">
+                <option value="0">Seleccioná un hijo/a</option>
+
+                @foreach (var hijo in hijos)
+                {
+                    <option value="@hijo.Id">@hijo.Name - @hijo.Grade</option>
+                }
+            </select>
+        </div>
 
         <div class="mb-3">
             <label class="form-label">Materia y nivel</label>
@@ -380,6 +398,10 @@ else if (docente != null)
     private int parentId;
     
     private int materiaId;
+
+    private List<HijoDTO> hijos = new();
+    private int hijoId;
+    private bool sinHijos;
 
     private string nivel = "";
     private string modalidad = "ONLINE";
@@ -493,6 +515,26 @@ else if (docente != null)
                 return;
             }
 
+            var respuestaHijos = await Http.GetAsync<List<HijoDTO>>("api/Padre/hijos", token);
+
+            if (respuestaHijos.Error || respuestaHijos.Respuesta == null)
+            {
+                error = "No se pudieron consultar tus hijos.";
+                return;
+            }
+
+            hijos = respuestaHijos.Respuesta;
+
+            if (hijos.Count == 0)
+            {
+                sinHijos = true;
+                mostrarFormulario = false;
+                error = "";
+                return;
+            }
+
+            sinHijos = false;
+            hijoId = 0;
             parentId = perfil.Id;
             error = "";
             mostrarFormulario = true;
@@ -547,6 +589,12 @@ else if (docente != null)
 
        
 
+        if (hijoId <= 0)
+        {
+            mensajeFormulario = "Seleccioná qué hijo/a tomará la clase.";
+            return;
+        }
+
         if (materiaId <= 0 || string.IsNullOrWhiteSpace(nivel))
         {
             mensajeFormulario = "Seleccioná una materia y un nivel.";
@@ -593,6 +641,7 @@ else if (docente != null)
             var dto = new CrearSolicitudDTO
             {
                 ParentId = parentId,
+                HijoId = hijoId,
                 DocenteId = Id,
                 MateriaId = materiaId,
                 Level = nivel,
