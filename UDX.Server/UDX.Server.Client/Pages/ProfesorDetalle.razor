@@ -93,10 +93,17 @@ else if (docente != null)
         }
 
         <div class="text-center mt-4">
-            <button class="btn btn-primary"
-                    @onclick="ContratarClase">
-                Contratar clase
-            </button>
+            @if (haySesion && !esPadre)
+            {
+                <small class="text-muted">Solo las familias pueden contratar clases.</small>
+            }
+            else
+            {
+                <button class="btn btn-primary"
+                        @onclick="ContratarClase">
+                    Contratar clase
+                </button>
+            }
         </div>
 
         @if (sinHijos)
@@ -692,12 +699,44 @@ else if (docente != null)
 
     private int ultimoIdVerificado = -1;
 
+    // Sesión y rol (mismo criterio que Navbar): solo un padre puede contratar
+    private bool haySesion = false;
+    private bool esPadre = false;
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender)
+        {
+            await CargarSesionAsync();
+        }
+
         if (firstRender || ultimoIdVerificado != Id)
         {
             ultimoIdVerificado = Id;
             await VerificarPuedeOpinarAsync();
+        }
+    }
+
+    private async Task CargarSesionAsync()
+    {
+        try
+        {
+            var token = await JS.InvokeAsync<string?>("localStorage.getItem", "token")
+                        ?? await JS.InvokeAsync<string?>("localStorage.getItem", "udx_token");
+
+            var rol = await JS.InvokeAsync<string?>("localStorage.getItem", "role")
+                      ?? await JS.InvokeAsync<string?>("localStorage.getItem", "udx_role");
+
+            haySesion = !string.IsNullOrWhiteSpace(token);
+            esPadre = string.Equals(rol, "Padre", StringComparison.OrdinalIgnoreCase) ||
+                      string.Equals(rol, "PARENT", StringComparison.OrdinalIgnoreCase) ||
+                      string.Equals(rol, "Tutor", StringComparison.OrdinalIgnoreCase);
+
+            StateHasChanged();
+        }
+        catch
+        {
+            // Prerender: sin localStorage se deja el botón como estaba
         }
     }
 

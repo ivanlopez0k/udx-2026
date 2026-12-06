@@ -21,7 +21,11 @@
                 <span>Inicio</span>
             </NavLink>
 
-            <div class="nav-dropdown-trigger">
+            <a href="/#como-funciona" class="nav-item-link" @onclick="CerrarMobileMenu">
+                <span>Cómo Funciona</span>
+            </a>
+
+            <div class="nav-dropdown-trigger @(dropdownCerrado ? "dropdown-cerrado" : "")" @onmouseleave="ReabrirDropdown">
                 <NavLink href="/profesores" class="nav-item-link" @onclick="CerrarMobileMenu">
                     <span>Profesores</span>
                     <svg class="chevron-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -33,14 +37,14 @@
                 <div class="nav-dropdown-menu">
                     <div class="dropdown-section">
                         <span class="dropdown-heading">Por Ciclo Primario</span>
-                        <a href="/profesores?ciclo=primer" class="dropdown-item" @onclick="CerrarMobileMenu">
+                        <a href="/profesores?ciclo=primer" class="dropdown-item" @onclick="ElegirOpcionDropdown">
                             <div class="dropdown-icon">🧒</div>
                             <div>
                                 <strong>1° Ciclo (1° a 3° Grado)</strong>
                                 <p>Alfabetización, sumas, restas y lectura inicial</p>
                             </div>
                         </a>
-                        <a href="/profesores?ciclo=segundo" class="dropdown-item" @onclick="CerrarMobileMenu">
+                        <a href="/profesores?ciclo=segundo" class="dropdown-item" @onclick="ElegirOpcionDropdown">
                             <div class="dropdown-icon">📚</div>
                             <div>
                                 <strong>2° Ciclo (4° a 7° Grado)</strong>
@@ -50,14 +54,14 @@
                     </div>
                     <div class="dropdown-section">
                         <span class="dropdown-heading">Modalidad de Apoyo</span>
-                        <a href="/profesores" class="dropdown-item" @onclick="CerrarMobileMenu">
+                        <a href="/profesores?particulares=true" class="dropdown-item" @onclick="ElegirOpcionDropdown">
                             <div class="dropdown-icon">👩‍🏫</div>
                             <div>
                                 <strong>Maestras Particulares</strong>
                                 <p>Clases personalizadas 1 a 1 a domicilio u online</p>
                             </div>
                         </a>
-                        <a href="/profesores" class="dropdown-item" @onclick="CerrarMobileMenu">
+                        <a href="/academias" class="dropdown-item" @onclick="ElegirOpcionDropdown">
                             <div class="dropdown-icon">🏢</div>
                             <div>
                                 <strong>Academias Oficiales</strong>
@@ -75,18 +79,17 @@
                 </NavLink>
             }
 
-            <a href="/#como-funciona" class="nav-item-link" @onclick="CerrarMobileMenu">
-                <span>Cómo Funciona</span>
-            </a>
-
             <NavLink href="/academias" class="nav-item-link" @onclick="CerrarMobileMenu">
                 <span>Academias</span>
             </NavLink>
 
-            <NavLink href="/quiero-ensenar" class="nav-item-link nav-special-link" @onclick="CerrarMobileMenu">
-                <span class="pulse-indicator"></span>
-                <span>Quiero Enseñar</span>
-            </NavLink>
+            @if (!estaLogueado)
+            {
+                <NavLink href="/quiero-ensenar" class="nav-item-link nav-special-link" @onclick="CerrarMobileMenu">
+                    <span class="pulse-indicator"></span>
+                    <span>Quiero Enseñar</span>
+                </NavLink>
+            }
         </nav>
 
         <!-- Right Actions (Guest vs User) -->
@@ -126,6 +129,10 @@
 
                     <!-- User Flyout Dropdown -->
                     <div class="user-flyout-menu @(userMenuAbierto ? "open" : "")">
+                        <div class="flyout-user-meta">
+                            <strong>@nombreUsuario</strong>
+                            <span class="flyout-badge">@ObtenerNombreRol()</span>
+                        </div>
                         <div class="flyout-divider"></div>
                         <a href="@ObtenerRutaPanel()" class="flyout-item" @onclick="CerrarMenus">
                             <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -159,6 +166,9 @@
     private string fotoPerfilLocalStorage = "";
     private bool userMenuAbierto = false;
     private bool mobileMenuAbierto = false;
+
+    // Oculta el desplegable de Profesores después de elegir una opción, aunque el mouse siga encima.
+    private bool dropdownCerrado = false;
 
     protected override void OnInitialized()
     {
@@ -238,6 +248,26 @@
         userMenuAbierto = false;
     }
 
+    private async Task ElegirOpcionDropdown()
+    {
+        dropdownCerrado = true;
+        CerrarMobileMenu();
+
+        try
+        {
+            // Sin esto el :focus-within del CSS lo mantiene abierto
+            await JS.InvokeVoidAsync("udxQuitarFoco");
+        }
+        catch
+        {
+        }
+    }
+
+    private void ReabrirDropdown()
+    {
+        dropdownCerrado = false;
+    }
+
     private void CerrarMenus()
     {
         userMenuAbierto = false;
@@ -270,6 +300,20 @@
             return "/perfil-academia";
         }
         return "/perfil";
+    }
+
+    // Texto del badge del menú de usuario (mismas comparaciones que ObtenerRutaPanel)
+    private string ObtenerNombreRol()
+    {
+        return ObtenerRutaPanel() switch
+        {
+            "/perfil-padre" => "Padre",
+            "/perfil-doc" => "Docente",
+            "/perfil-academia" => "Academia",
+            _ => string.Equals(rolUsuario, "ADMIN", StringComparison.OrdinalIgnoreCase)
+                ? "Administrador"
+                : "Usuario"
+        };
     }
 
     private async Task CerrarSesion()

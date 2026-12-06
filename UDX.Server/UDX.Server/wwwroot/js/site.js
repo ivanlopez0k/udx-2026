@@ -21,3 +21,6 @@ window.addEventListener('scroll', function () {
         }
     }
 });
+
+// Saca el foco del elemento activo (lo usa el desplegable de Profesores del navbar para cerrarse)
+window.udxQuitarFoco = () => document.activeElement && document.activeElement.blur();

@@ -15,6 +15,8 @@ namespace UDX.Repositorio.Repositorios
             bool? soloVerificados,
             string? disponibilidad,
             string? orden,
+            string? ciclo,
+            bool? particulares,
             int page,
             int pageSize);
 
