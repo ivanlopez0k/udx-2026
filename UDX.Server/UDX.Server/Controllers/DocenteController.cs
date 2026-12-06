@@ -29,6 +29,8 @@ public class DocenteController : ControllerBase
         [FromQuery] bool? soloVerificados,
         [FromQuery] string? disponibilidad,
         [FromQuery] string? orden,
+        [FromQuery] string? ciclo,
+        [FromQuery] bool? particulares,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20)
     {
@@ -45,6 +47,8 @@ public class DocenteController : ControllerBase
             soloVerificados,
             disponibilidad,
             orden,
+            ciclo,
+            particulares,
             page,
             pageSize);
 

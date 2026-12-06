@@ -39,6 +39,16 @@
             </div>
 
             <div class="form-group">
+                <label class="form-label">Grado</label>
+
+                <select class="form-control" @bind="filtroCiclo">
+                    <option value="">Todos los grados</option>
+                    <option value="primer">1° Ciclo (1° a 3°)</option>
+                    <option value="segundo">2° Ciclo (4° a 7°)</option>
+                </select>
+            </div>
+
+            <div class="form-group">
                 <label class="form-label">Ubicación</label>
 
                 <input type="text"
@@ -82,6 +92,16 @@
 
                 <label for="soloVerificados">
                     Solo docentes verificados
+                </label>
+            </div>
+
+            <div class="form-group profesores-checkbox-group">
+                <input type="checkbox"
+                       id="soloParticulares"
+                       @bind="filtroSoloParticulares" />
+
+                <label for="soloParticulares">
+                    Solo docentes particulares
                 </label>
             </div>
 
@@ -354,10 +374,18 @@
     [SupplyParameterFromQuery(Name = "materia")]
     public string? QueryMateria { get; set; }
 
+    [SupplyParameterFromQuery(Name = "ciclo")]
+    public string? QueryCiclo { get; set; }
+
+    [SupplyParameterFromQuery(Name = "particulares")]
+    public bool? QueryParticulares { get; set; }
+
     private List<ProfesorDto> profesores = new();
 
     // Filtros
     private string filtroMateria = "";
+    private string filtroCiclo = "";            // "", "primer" o "segundo"
+    private bool filtroSoloParticulares;
     private string filtroUbicacion = "";
     private decimal filtroMaxPrecio = 25000;
     private double filtroMinRating = 0;
@@ -382,7 +410,39 @@
             filtroMateria = QueryMateria;
         }
 
+        filtroCiclo = NormalizarCiclo(QueryCiclo);
+        filtroSoloParticulares = QueryParticulares == true;
+
         await CargarProfesores();
+    }
+
+    // Si ya estamos en /profesores y un link (ej. el navbar) cambia el query, se aplica.
+    // SincronizarUrl navega a esta misma página con los filtros actuales: en ese caso los
+    // valores de la URL coinciden con los filtros y no se recarga (evita el bucle).
+    protected override async Task OnParametersSetAsync()
+    {
+        var materiaUrl = QueryMateria ?? "";
+        var cicloUrl = NormalizarCiclo(QueryCiclo);
+        var particularesUrl = QueryParticulares == true;
+
+        if (materiaUrl == filtroMateria &&
+            cicloUrl == filtroCiclo &&
+            particularesUrl == filtroSoloParticulares)
+        {
+            return;
+        }
+
+        filtroMateria = materiaUrl;
+        filtroCiclo = cicloUrl;
+        filtroSoloParticulares = particularesUrl;
+
+        await CargarPagina(1);
+    }
+
+    private static string NormalizarCiclo(string? ciclo)
+    {
+        var valor = ciclo?.Trim().ToLowerInvariant();
+        return valor is "primer" or "segundo" ? valor : "";
     }
 
     // Carga inicial y aplicación de filtros.
@@ -400,6 +460,17 @@
         {
             query.Add(
                 $"materia={Uri.EscapeDataString(filtroMateria)}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(filtroCiclo))
+        {
+            query.Add(
+                $"ciclo={Uri.EscapeDataString(filtroCiclo)}");
+        }
+
+        if (filtroSoloParticulares)
+        {
+            query.Add("particulares=true");
         }
 
         if (!string.IsNullOrWhiteSpace(filtroUbicacion))
@@ -518,6 +589,8 @@
     private async Task LimpiarFiltros()
     {
         filtroMateria = "";
+        filtroCiclo = "";
+        filtroSoloParticulares = false;
         filtroUbicacion = "";
         filtroMaxPrecio = 25000;
         filtroMinRating = 0;
