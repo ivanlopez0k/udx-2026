@@ -13,7 +13,7 @@
 @if (cargando)
 {
     <div class="text-center" style="padding: 10rem 0;">
-        <h4 style="color: var(--slate-600);">Cargando perfil familiar...</h4>
+        <h4 style="color: var(--slate-600);">Cargando perfil...</h4>
     </div>
 }
 else
@@ -49,40 +49,17 @@ else
                         @mensajeFoto
                     </div>
                 }
-
-                <div style="background: var(--slate-50); border: 1px solid var(--border-light); border-radius: var(--radius-lg); padding: 1rem; text-align: left; margin-bottom: 1.5rem;">
-                    <strong style="font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--slate-500); display: block; margin-bottom: 0.5rem;">
-                        Hijo/a a Cargo
-                    </strong>
-
-                    <div style="display: flex; align-items: center; gap: 0.5rem;">
-                        <span style="font-size: 1.25rem;">🎒</span>
-                        <div>
-                            <strong style="font-size: 0.95rem; color: var(--slate-900); display: block;">
-                                @(string.IsNullOrWhiteSpace(hijo) ? "Sin registrar" : hijo)
-                            </strong>
-
-                            <span style="font-size: 0.8rem; color: var(--slate-500);">
-                                @(string.IsNullOrWhiteSpace(grado) ? "Grado escolar" : grado)
-                            </span>
-                        </div>
-                    </div>
-                </div>
-
-                <a href="/profesores" class="btn btn-primary btn-full btn-sm">
-                    + Buscar docente
-                </a>
             </aside>
 
             <section>
                 <div class="content-box">
                     <div style="border-bottom: 1px solid var(--border-light); padding-bottom: 0.75rem; margin-bottom: 1.5rem;">
                         <span class="badge badge-primary" style="margin-bottom: 0.35rem;">
-                            Datos del tutor
+                            
                         </span>
 
                         <h2 style="font-size: 1.35rem; font-weight: 800; margin: 0;">
-                            Información de la familia
+                            Mi perfil
                         </h2>
                     </div>
 
@@ -107,7 +84,7 @@ else
                         </div>
                     </div>
 
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.75rem;">
                         <div class="form-group">
                             <label class="form-label">Correo electrónico</label>
                             <input type="email" class="form-control" @bind="email"
@@ -121,18 +98,117 @@ else
                         </div>
                     </div>
 
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.75rem;">
-                        <div class="form-group">
-                            <label class="form-label">Nombre de tu hijo/a</label>
-                            <input type="text" class="form-control" @bind="hijo"
-                                   placeholder="Ej: Joaquín" />
+                    <div style="border-top: 1px solid var(--border-light); padding-top: 1.5rem; margin-bottom: 1.75rem;">
+                        <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem;">
+                            <strong style="font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--slate-500);">
+                                Hijos a cargo
+                            </strong>
+                            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                <span style="font-size: 0.75rem; color: var(--slate-500);">
+                                    Se guardan automáticamente
+                                </span>
+                                <button class="btn btn-ghost btn-sm"
+                                        type="button"
+                                        @onclick="CargarHijos"
+                                        disabled="@cargandoHijos"
+                                        title="Actualizar lista de hijos">
+                                    ↻
+                                </button>
+                            </div>
                         </div>
 
-                        <div class="form-group">
-                            <label class="form-label">Grado</label>
-                            <input type="text" class="form-control" @bind="grado"
-                                   placeholder="Ej: 4° Grado Primaria" />
-                        </div>
+                        @if (cargandoHijos)
+                        {
+                            <div style="padding: 1rem; text-align: center; color: var(--slate-500);">
+                                Cargando hijos...
+                            </div>
+                        }
+                        else
+                        {
+                            @if (!string.IsNullOrEmpty(errorHijos))
+                            {
+                                <div class="alert alert-danger" style="font-size: 0.8rem; padding: 0.5rem; margin-bottom: 0.75rem;">
+                                    @errorHijos
+                                </div>
+                            }
+
+                            @if (hijos.Count == 0)
+                            {
+                                <div style="padding: 1rem; text-align: center; color: var(--slate-500); margin-bottom: 0.75rem;">
+                                    No hay hijos registrados.
+                                </div>
+                            }
+                            else
+                            {
+                                <div style="margin-bottom: 0.75rem;">
+                                    @foreach (var h in hijos)
+                                    {
+                                        <div @key="h.Id" style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; padding: 0.5rem; background: var(--slate-50); border: 1px solid var(--border-light); border-radius: var(--radius-md);">
+                                            <span style="font-size: 1.25rem;">🎒</span>
+                                            <div style="flex: 1;">
+                                                @if (hijoEditandoId == h.Id)
+                                                {
+                                                    <div>
+                                                        <input type="text" class="form-control" @bind="editandoNombre" style="font-size: 0.9rem;" />
+                                                        <input type="text" class="form-control" @bind="editandoGrado" placeholder="Grado" style="font-size: 0.9rem; margin-top: 0.25rem;" />
+                                                    </div>
+                                                    <div style="margin-top: 0.5rem; gap: 0.25rem;">
+                                                        <button class="btn btn-primary btn-sm" @onclick="GuardarEdicionHijo">Guardar</button>
+                                                        <button class="btn btn-outline btn-sm" @onclick="CancelarEdicionHijo">Cancelar</button>
+                                                    </div>
+                                                }
+                                                else
+                                                {
+                                                    <strong style="font-size: 0.95rem; color: var(--slate-900); display: block;">@h.Name</strong>
+                                                    <span style="font-size: 0.8rem; color: var(--slate-500);">@h.Grade</span>
+                                                }
+                                            </div>
+                                            <div style="display: flex; gap: 0.25rem;">
+                                                @if (hijoEditandoId != h.Id)
+                                                {
+                                                    <button class="btn btn-ghost btn-sm" @onclick="() => EditarHijo(h)" title="Editar">
+                                                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.414l8.586-8.586z"></path>
+                                                        </svg>
+                                                    </button>
+                                                    <button class="btn btn-ghost btn-sm" style="color: var(--danger);" @onclick="() => EliminarHijo(h.Id)" title="Eliminar" disabled="@(eliminandoHijoId != 0)">
+                                                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                                                        </svg>
+                                                    </button>
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+
+                            <div style="margin-top: 1rem;">
+                                <button class="btn btn-outline btn-sm" @onclick="() => mostrarAgregarHijo = !mostrarAgregarHijo" style="width: 100%;">
+                                    @(mostrarAgregarHijo ? "✕ Ocultar formulario" : "+ Agregar hijo/a")
+                                </button>
+
+                                @if (mostrarAgregarHijo)
+                                {
+                                    <div style="background: var(--slate-50); border: 1px solid var(--border-light); border-radius: var(--radius-md); padding: 1rem; margin-top: 0.75rem;">
+                                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 0.75rem;">
+                                            <div class="form-group">
+                                                <label class="form-label" style="font-size: 0.8rem;">Nombre</label>
+                                                <input type="text" class="form-control" @bind="nuevoHijoNombre" placeholder="Ej: Joaquín" />
+                                            </div>
+                                            <div class="form-group">
+                                                <label class="form-label" style="font-size: 0.8rem;">Grado</label>
+                                                <input type="text" class="form-control" @bind="nuevoHijoGrado" placeholder="Ej: 4° Grado" />
+                                            </div>
+                                        </div>
+                                        <div style="display: flex; gap: 0.5rem;">
+                                            <button class="btn btn-primary btn-sm" @onclick="AgregarHijo">Agregar</button>
+                                            <button class="btn btn-outline btn-sm" @onclick="() => mostrarAgregarHijo = false">Cancelar</button>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
                     </div>
 
                     <div style="display: flex; gap: 0.75rem;">
@@ -143,6 +219,12 @@ else
                         <button class="btn btn-outline" type="button" @onclick="CerrarSesion">
                             Cerrar sesión
                         </button>
+                    </div>
+
+                    <div style="margin-top: 1rem;">
+                        <a href="/profesores" class="btn btn-primary btn-sm">
+                            + Buscar docente
+                        </a>
                     </div>
                 </div>
 
@@ -190,15 +272,36 @@ else
                                     <div class="d-flex justify-content-between align-items-center">
                                         <h5>@solicitud.MateriaName</h5>
 
-                                        <span class="badge @ObtenerClaseEstado(solicitud.Status)">
-                                            @ObtenerNombreEstado(solicitud.Status)
-                                        </span>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="badge @ObtenerClaseEstado(solicitud.Status)">
+                                                @ObtenerNombreEstado(solicitud.Status)
+                                            </span>
+
+                                            <button class="btn btn-ghost btn-sm"
+                                                    type="button"
+                                                    style="color: var(--danger);"
+                                                    title="Eliminar solicitud"
+                                                    disabled="@eliminandoSolicitud"
+                                                    @onclick="() => MostrarConfirmacionEliminarSolicitud(solicitud)">
+                                                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                                                </svg>
+                                            </button>
+                                        </div>
                                     </div>
 
                                     <p>
                                         <strong>Docente:</strong>
                                         @solicitud.DocenteName
                                     </p>
+
+                                    @if (!string.IsNullOrWhiteSpace(solicitud.HijoName))
+                                    {
+                                        <p>
+                                            <strong>Hijo/a:</strong>
+                                            @solicitud.HijoName
+                                        </p>
+                                    }
 
                                     <p>
                                         <strong>Fecha:</strong>
@@ -357,10 +460,61 @@ else
     </main>
 }
 
+<!-- MODAL CONFIRMAR ELIMINAR SOLICITUD -->
+@if (solicitudAEliminar != null)
+{
+    <div class="modal-overlay active" @onclick="CancelarEliminarSolicitud">
+        <div class="modal-card" style="max-width: 480px;"
+             @onclick:stopPropagation="true">
+
+            <div class="modal-header">
+                <h3 class="modal-title" style="color: #991b1b;">
+                    Eliminar solicitud
+                </h3>
+
+                <button type="button" class="modal-close-btn"
+                        @onclick="CancelarEliminarSolicitud">
+                    &times;
+                </button>
+            </div>
+
+            <div class="modal-body">
+                <p style="color: var(--slate-700);">
+                    ¿Seguro que querés eliminar la solicitud de
+                    <strong>@solicitudAEliminar.MateriaName</strong>
+                    con <strong>@solicitudAEliminar.DocenteName</strong>?
+                </p>
+
+                @if (solicitudAEliminar.Status == "ACCEPTED")
+                {
+                    <p style="color: #b91c1c; font-weight: 600;">
+                        También se eliminará la clase agendada asociada.
+                    </p>
+                }
+            </div>
+
+            <div class="modal-footer" style="justify-content: flex-end; gap: 0.75rem;">
+                <button type="button" class="btn btn-outline"
+                        disabled="@eliminandoSolicitud"
+                        @onclick="CancelarEliminarSolicitud">
+                    Cancelar
+                </button>
+
+                <button type="button" class="btn btn-primary"
+                        style="background: #dc2626;"
+                        disabled="@eliminandoSolicitud"
+                        @onclick="EliminarSolicitudConfirmada">
+                    @(eliminandoSolicitud ? "Eliminando..." : "Sí, eliminar")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
 <!-- MODAL DE CONFIRMACIÓN -->
 @if (mostrarConfirmacionEliminar)
 {
-    <div class="modal-overlay" @onclick="CancelarEliminar">
+    <div class="modal-overlay active" @onclick="CancelarEliminar">
         <div class="modal-card" style="max-width: 480px;"
              @onclick:stopPropagation="true">
 
@@ -404,9 +558,20 @@ else
     private string email = "";
     private string telefono = "";
     private string ciudad = "";
-    private string hijo = "";
-    private string grado = "";
     private string fotoPerfil = "";
+
+    // HIJOS
+    private List<HijoDTO> hijos = new();
+    private bool cargandoHijos = false;
+    private string errorHijos = "";
+    private bool mostrarAgregarHijo = false;
+    private bool agregandoHijo = false;
+    private string nuevoHijoNombre = "";
+    private string nuevoHijoGrado = "";
+    private int hijoEditandoId = 0;
+    private string editandoNombre = "";
+    private string editandoGrado = "";
+    private int eliminandoHijoId = 0;
 
     // ESTADOS
     private bool cargando = true;
@@ -420,6 +585,8 @@ else
     private List<SolicitudPadreRespuesta> solicitudes = new();
     private bool cargandoSolicitudes = false;
     private string errorSolicitudes = "";
+    private SolicitudPadreRespuesta? solicitudAEliminar;
+    private bool eliminandoSolicitud = false;
 
     // MATERIAL DE ESTUDIO
     private List<MaterialPadreRespuesta> materiales = new();
@@ -454,6 +621,7 @@ else
 
             await CargarPerfil();
             await CargarFotoPadre();
+            await CargarHijos();
         }
     }
 
@@ -481,8 +649,6 @@ else
                 email = perfil.Email ?? "";
                 telefono = perfil.Telefono ?? "";
                 ciudad = perfil.Ciudad ?? "";
-                hijo = perfil.Hijo ?? "";
-                grado = perfil.Grado ?? "";
                 fotoPerfil = perfil.FotoPerfil ?? "";
             }
 
@@ -498,6 +664,257 @@ else
 
         cargando = false;
         StateHasChanged();
+    }
+
+    // CARGAR HIJOS
+    private async Task CargarHijos()
+    {
+        cargandoHijos = true;
+        errorHijos = "";
+
+        try
+        {
+            var token = await JS.InvokeAsync<string?>("localStorage.getItem", "token")
+                        ?? await JS.InvokeAsync<string?>("localStorage.getItem", "udx_token");
+
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                return;
+            }
+
+            var respuesta = await Http.GetAsync<List<HijoDTO>>($"api/Padre/hijos?v={DateTime.UtcNow.Ticks}", token);
+
+            if (!respuesta.Error)
+            {
+                // El servidor es la fuente de verdad. Deduplicamos por Id para que una
+                // respuesta duplicada (o un estado viejo del circuito) no muestre filas
+                // fantasma que no se pueden borrar.
+                hijos = respuesta.Respuesta?
+                    .GroupBy(h => h.Id)
+                    .Select(g => g.First())
+                    .ToList()
+                    ?? new List<HijoDTO>();
+            }
+            else
+            {
+                errorHijos = "No se pudieron cargar los hijos.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorHijos = "Error al cargar los hijos.";
+            Console.WriteLine($"Error cargando hijos: {ex.Message}");
+        }
+        finally
+        {
+            cargandoHijos = false;
+            StateHasChanged();
+        }
+    }
+
+    // AGREGAR HIJO
+    private async Task AgregarHijo()
+    {
+        if (agregandoHijo)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(nuevoHijoNombre))
+        {
+            errorHijos = "Ingresá el nombre del hijo.";
+            return;
+        }
+
+        errorHijos = "";
+        agregandoHijo = true;
+
+        try
+        {
+            var token = await JS.InvokeAsync<string?>("localStorage.getItem", "token")
+                        ?? await JS.InvokeAsync<string?>("localStorage.getItem", "udx_token");
+
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                Navigation.NavigateTo("/login");
+                return;
+            }
+
+            var dto = new HijoCrearDTO
+            {
+                Name = nuevoHijoNombre.Trim(),
+                Grade = nuevoHijoGrado.Trim()
+            };
+
+            var respuesta = await Http.PostAsync<HijoCrearDTO, HijoDTO>("api/Padre/hijos", dto, token);
+
+            if (!respuesta.Error && respuesta.Respuesta != null)
+            {
+                nuevoHijoNombre = "";
+                nuevoHijoGrado = "";
+                mostrarAgregarHijo = false;
+
+                // Recargamos del servidor en vez de agregar al listado local: así
+                // evitamos duplicados si el POST se reintenta o llega dos veces.
+                await CargarHijos();
+            }
+            else
+            {
+                errorHijos = "No se pudo agregar el hijo.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorHijos = "Error al agregar el hijo.";
+            Console.WriteLine($"Error agregando hijo: {ex.Message}");
+        }
+        finally
+        {
+            agregandoHijo = false;
+        }
+    }
+
+    // EDITAR HIJO
+    private void EditarHijo(HijoDTO hijo)
+    {
+        hijoEditandoId = hijo.Id;
+        editandoNombre = hijo.Name;
+        editandoGrado = hijo.Grade;
+    }
+
+    private async Task GuardarEdicionHijo()
+    {
+        if (string.IsNullOrWhiteSpace(editandoNombre))
+        {
+            errorHijos = "Ingresá el nombre del hijo.";
+            return;
+        }
+
+        errorHijos = "";
+
+        try
+        {
+            var token = await JS.InvokeAsync<string?>("localStorage.getItem", "token")
+                        ?? await JS.InvokeAsync<string?>("localStorage.getItem", "udx_token");
+
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                Navigation.NavigateTo("/login");
+                return;
+            }
+
+            var dto = new HijoActualizarDTO
+            {
+                Name = editandoNombre.Trim(),
+                Grade = editandoGrado.Trim()
+            };
+
+            var respuesta = await Http.PutAsync<HijoActualizarDTO, HijoDTO>($"api/Padre/hijos/{hijoEditandoId}", dto, token);
+
+            if (!respuesta.Error)
+            {
+                var hijoExistente = hijos.FirstOrDefault(h => h.Id == hijoEditandoId);
+                if (hijoExistente != null)
+                {
+                    hijoExistente.Name = editandoNombre;
+                    hijoExistente.Grade = editandoGrado;
+                }
+
+                hijoEditandoId = 0;
+                editandoNombre = "";
+                editandoGrado = "";
+                StateHasChanged();
+            }
+            else
+            {
+                errorHijos = "No se pudo actualizar el hijo.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorHijos = "Error al actualizar el hijo.";
+            Console.WriteLine($"Error actualizando hijo: {ex.Message}");
+        }
+    }
+
+    private void CancelarEdicionHijo()
+    {
+        hijoEditandoId = 0;
+        editandoNombre = "";
+        editandoGrado = "";
+    }
+
+    // ELIMINAR HIJO
+    private async Task EliminarHijo(int hijoId)
+    {
+        if (eliminandoHijoId != 0)
+        {
+            return;
+        }
+
+        eliminandoHijoId = hijoId;
+        errorHijos = "";
+        StateHasChanged();
+
+        var mensajeError = "";
+
+        try
+        {
+            var token = await JS.InvokeAsync<string?>("localStorage.getItem", "token")
+                        ?? await JS.InvokeAsync<string?>("localStorage.getItem", "udx_token");
+
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                Navigation.NavigateTo("/login");
+                return;
+            }
+
+            var respuesta = await Http.DeleteAsync($"api/Padre/hijos/{hijoId}", token);
+
+            if (!respuesta.Error || respuesta.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                // 404 = el hijo ya no existe (por ejemplo, se borró desde otra
+                // pestaña). Para la UI es un éxito: la fila debe desaparecer.
+                hijos.RemoveAll(h => h.Id == hijoId);
+            }
+            else
+            {
+                Console.WriteLine($"Error eliminando hijo {hijoId}: {respuesta.StatusCode} {respuesta.CuerpoError}");
+
+                var detalle = respuesta.CuerpoError?.Trim();
+
+                if (string.IsNullOrWhiteSpace(detalle) ||
+                    detalle.StartsWith("<") ||
+                    detalle.StartsWith("{") ||
+                    detalle.Length > 300)
+                {
+                    detalle = respuesta.Mensaje ?? "";
+                }
+
+                mensajeError = string.IsNullOrWhiteSpace(detalle)
+                    ? "No se pudo eliminar el hijo."
+                    : $"No se pudo eliminar el hijo: {detalle}";
+            }
+        }
+        catch (Exception ex)
+        {
+            mensajeError = "Error al eliminar el hijo.";
+            Console.WriteLine($"Error eliminando hijo: {ex.Message}");
+        }
+        finally
+        {
+            eliminandoHijoId = 0;
+        }
+
+        // Resincronizar con el servidor para reflejar el estado real de la base de datos,
+        // conservando el mensaje de error si hubo uno.
+        await CargarHijos();
+
+        if (!string.IsNullOrEmpty(mensajeError))
+        {
+            errorHijos = mensajeError;
+            StateHasChanged();
+        }
     }
 
     // CARGAR FOTO DE PERFIL
@@ -604,7 +1021,92 @@ else
         }
     }
 
-    // CARGAR MATERIAL DE ESTUDIO
+    private void MostrarConfirmacionEliminarSolicitud(SolicitudPadreRespuesta solicitud)
+    {
+        solicitudAEliminar = solicitud;
+        errorSolicitudes = "";
+    }
+
+    private void CancelarEliminarSolicitud()
+    {
+        if (eliminandoSolicitud)
+        {
+            return;
+        }
+
+        solicitudAEliminar = null;
+    }
+
+    private async Task EliminarSolicitudConfirmada()
+    {
+        if (eliminandoSolicitud || solicitudAEliminar == null)
+        {
+            return;
+        }
+
+        var solicitudId = solicitudAEliminar.Id;
+        var mensajeError = "";
+
+        eliminandoSolicitud = true;
+
+        try
+        {
+            var token = await JS.InvokeAsync<string?>(
+                "localStorage.getItem", "token")
+                ?? await JS.InvokeAsync<string?>(
+                    "localStorage.getItem", "udx_token");
+
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                Navigation.NavigateTo("/login");
+                return;
+            }
+
+            var respuesta = await Http.DeleteAsync(
+                $"api/SolicitudClase/{solicitudId}",
+                token);
+
+            if (respuesta.Error)
+            {
+                var detalle = respuesta.CuerpoError?.Trim();
+
+                if (string.IsNullOrWhiteSpace(detalle) ||
+                    detalle.StartsWith("<") ||
+                    detalle.StartsWith("{") ||
+                    detalle.Length > 300)
+                {
+                    detalle = respuesta.Mensaje ?? "";
+                }
+
+                mensajeError = string.IsNullOrWhiteSpace(detalle)
+                    ? "No se pudo eliminar la solicitud."
+                    : $"No se pudo eliminar la solicitud: {detalle}";
+            }
+            else
+            {
+                mensaje = "Solicitud eliminada correctamente.";
+                guardadoCorrectamente = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            mensajeError = "Error al eliminar la solicitud.";
+            Console.WriteLine($"Error eliminando solicitud: {ex.Message}");
+        }
+        finally
+        {
+            eliminandoSolicitud = false;
+        }
+
+        solicitudAEliminar = null;
+        await CargarSolicitudes();
+
+        if (!string.IsNullOrEmpty(mensajeError))
+        {
+            errorSolicitudes = mensajeError;
+            StateHasChanged();
+        }
+    }
     private async Task CargarMateriales()
     {
         cargandoMateriales = true;
@@ -788,9 +1290,7 @@ else
             Nombre = nombre,
             Email = email,
             Telefono = telefono,
-            Ciudad = ciudad,
-            Hijo = hijo,
-            Grado = grado
+            Ciudad = ciudad
         };
 
         var respuesta = await Http.PutAsync("api/Padre/perfil", datos, token);
@@ -880,6 +1380,7 @@ else
         public int Duration { get; set; }
 
         public string DocenteName { get; set; } = "";
+        public string HijoName { get; set; } = "";
         public string MateriaName { get; set; } = "";
         public string AcademyName { get; set; } = "";
         public string Level { get; set; } = "";

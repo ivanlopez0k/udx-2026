@@ -99,6 +99,9 @@ namespace UDX.BD.Migrations
                     b.Property<int>("Duration")
                         .HasColumnType("int");
 
+                    b.Property<int?>("HijoId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Location")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -129,6 +132,8 @@ namespace UDX.BD.Migrations
                     b.HasIndex("AcademyId");
 
                     b.HasIndex("ContentId");
+
+                    b.HasIndex("HijoId");
 
                     b.HasIndex("ParentId");
 
@@ -440,7 +445,7 @@ namespace UDX.BD.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<int>("HijoId")
+                    b.Property<int?>("HijoId")
                         .HasColumnType("int");
 
                     b.Property<string>("Location")
@@ -512,6 +517,9 @@ namespace UDX.BD.Migrations
                     b.Property<int>("Duration")
                         .HasColumnType("int");
 
+                    b.Property<int?>("HijoId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Level")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -546,6 +554,8 @@ namespace UDX.BD.Migrations
                     b.HasIndex("AcademyId");
 
                     b.HasIndex("DocenteId");
+
+                    b.HasIndex("HijoId");
 
                     b.HasIndex("MateriaId");
 
@@ -615,6 +625,11 @@ namespace UDX.BD.Migrations
                         .HasForeignKey("ContentId")
                         .OnDelete(DeleteBehavior.NoAction);
 
+                    b.HasOne("UDX.BD.Datos.Entity.Hijo", "Hijo")
+                        .WithMany()
+                        .HasForeignKey("HijoId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("UDX.BD.Datos.Entity.PerfilPadre", "Parent")
                         .WithMany()
                         .HasForeignKey("ParentId")
@@ -642,6 +657,8 @@ namespace UDX.BD.Migrations
                     b.Navigation("Academy");
 
                     b.Navigation("Content");
+
+                    b.Navigation("Hijo");
 
                     b.Navigation("Parent");
 
@@ -797,8 +814,7 @@ namespace UDX.BD.Migrations
                     b.HasOne("UDX.BD.Datos.Entity.Hijo", "Hijo")
                         .WithMany()
                         .HasForeignKey("HijoId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.HasOne("UDX.BD.Datos.Entity.Usuario", "User")
                         .WithMany()
@@ -843,6 +859,11 @@ namespace UDX.BD.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
+                    b.HasOne("UDX.BD.Datos.Entity.Hijo", "Hijo")
+                        .WithMany()
+                        .HasForeignKey("HijoId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("UDX.BD.Datos.Entity.Materia", "Materia")
                         .WithMany()
                         .HasForeignKey("MateriaId")
@@ -858,6 +879,8 @@ namespace UDX.BD.Migrations
                     b.Navigation("Academy");
 
                     b.Navigation("Docente");
+
+                    b.Navigation("Hijo");
 
                     b.Navigation("Materia");
 

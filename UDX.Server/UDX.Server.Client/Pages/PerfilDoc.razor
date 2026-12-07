@@ -17,7 +17,7 @@
 @if (cargando)
 {
     <div class="text-center" style="padding: 10rem 0;">
-        <h4 style="color: var(--slate-600);">Cargando panel docente...</h4>
+        <h4 style="color: var(--slate-600);">Cargando perfil...</h4>
     </div>
 }
 else
@@ -69,8 +69,8 @@ else
                 <!-- Profile Data Box -->
                 <div class="content-box">
                     <div style="border-bottom: 1px solid var(--border-light); padding-bottom: 0.75rem; margin-bottom: 1.5rem;">
-                        <span class="badge badge-primary" style="margin-bottom: 0.35rem;">Información Pedagógica</span>
-                        <h2 style="font-size: 1.35rem; font-weight: 800; margin: 0;">Datos del Perfil Docente</h2>
+                        
+                        <h2 style="font-size: 1.35rem; font-weight: 800; margin: 0;">Mi perfil</h2>
                     </div>
 
                     @if (!string.IsNullOrEmpty(mensaje))
@@ -257,7 +257,7 @@ else
                     }
                     else if (!string.IsNullOrEmpty(mensajeClases))
                     {
-                        <p style="color: #dc2626; font-size: 0.875rem;">
+                        <p style="color: @(claseEliminadaOk ? "#15803d" : "#dc2626"); font-size: 0.875rem;">
                             @mensajeClases
                         </p>
                     }
@@ -278,6 +278,7 @@ else
                                     <th>Duración</th>
                                     <th>Estado</th>
                                     <th>Academia</th>
+                                    <th>Acciones</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -285,15 +286,23 @@ else
                                 {
                                     <tr>
                                         <td>@clase.ScheduledAt.ToString("dd/MM/yyyy HH:mm")</td>
-                                        <td>@clase.ParentName</td>
+                                        <td>@(!string.IsNullOrWhiteSpace(clase.HijoName) ? clase.HijoName : $"Hijo de {clase.ParentName}")</td>
                                         <td>@clase.SubjectName</td>
-                                        <td>@clase.Duration min</td>
+                                        <td>@(clase.Duration == 1 ? "1 hora" : $"{clase.Duration} horas")</td>
                                         <td>
                                             <span class="badge badge-outline">
                                                 @clase.Status
                                             </span>
                                         </td>
                                         <td>@clase.AcademyName</td>
+                                        <td>
+                                            <button class="btn btn-sm btn-outline-danger"
+                                                    type="button"
+                                                    disabled="@eliminandoClase"
+                                                    @onclick="() => MostrarConfirmacionEliminarClase(clase)">
+                                                Eliminar
+                                            </button>
+                                        </td>
                                     </tr>
                                 }
                             </tbody>
@@ -361,7 +370,7 @@ else
 
               <div class="form-group">
     <label>Materia</label>
-    <InputSelect class="form-control" @bind-Value="materiaMaterialId">
+    <InputSelect class="form-control" @bind-Value="materiaMaterialId" @bind-Value:after="OnMateriaMaterialChanged">
         <option value="0">Seleccioná una materia</option>
         @foreach (var materia in materiasDocente)
         {
@@ -370,22 +379,42 @@ else
     </InputSelect>
 </div>
 
-              <div class="form-group">
-    <label class="form-label">Alumno</label>
-    <InputSelect class="form-control" @bind-Value="hijoMaterialId">
-        <option value="0">Seleccioná un alumno</option>
+                 <div class="form-group">
+                      <label class="form-label">Academia</label>
+                      <InputSelect class="form-control" @bind-Value="academiaMaterialId" @bind-Value:after="OnAcademiaMaterialChanged">
+                          <option value="0">Seleccioná una academia</option>
+                           @foreach (var academia in academiasDocente)
+                             {
+                             <option value="@academia.Id">@academia.Name</option>
+                                }
+                  </InputSelect>
+            </div>
 
-        @foreach (var alumno in clasesDocente
-            .Where(c => c.AcademyId == academiaMaterialId && c.HijoId > 0)
-            .GroupBy(c => c.HijoId)
-            .Select(g => g.First()))
-        {
-            <option value="@alumno.HijoId">@alumno.HijoName</option>
-        }
-    </InputSelect>
-</div>
-
-               
+                 <div class="form-group">
+                      <label class="form-label">Alumno</label>
+                      @if (academiaMaterialId <= 0)
+                      {
+                          <InputSelect class="form-control" @bind-Value="hijoMaterialId" disabled>
+                              <option value="0">Seleccioná una academia primero</option>
+                          </InputSelect>
+                      }
+                      else if (!AlumnosMaterial.Any())
+                      {
+                          <InputSelect class="form-control" @bind-Value="hijoMaterialId" disabled>
+                              <option value="0">No tenés alumnos en esa academia</option>
+                          </InputSelect>
+                      }
+                      else
+                      {
+                          <InputSelect class="form-control" @bind-Value="hijoMaterialId">
+                              <option value="0">Seleccioná un alumno</option>
+                              @foreach (var alumno in AlumnosMaterial)
+                              {
+                                  <option value="@alumno.HijoId">@NombreAlumnoMaterial(alumno)</option>
+                              }
+                          </InputSelect>
+                      }
+            </div>
             @if (!string.IsNullOrWhiteSpace(mensajeMaterial))
 {
              <p>@mensajeMaterial</p>
@@ -408,6 +437,43 @@ else
                      @(subiendoMaterial ? "Subiendo..." : "Subir material")
                     </button>
 
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Modal Confirmación Eliminar Clase -->
+@if (claseAEliminar != null)
+{
+    <div class="modal-overlay active" @onclick="CancelarEliminarClase">
+        <div class="modal-card" style="max-width: 480px;" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h3 class="modal-title" style="color: #991b1b;">Eliminar clase</h3>
+                <button type="button" class="modal-close-btn" @onclick="CancelarEliminarClase">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p style="color: var(--slate-700);">
+                    ¿Seguro que querés eliminar la clase de
+                    <strong>@claseAEliminar.SubjectName</strong>
+                    del <strong>@claseAEliminar.ScheduledAt.ToString("dd/MM/yyyy HH:mm")</strong>
+                    con <strong>@(!string.IsNullOrWhiteSpace(claseAEliminar.HijoName) ? claseAEliminar.HijoName : claseAEliminar.ParentName)</strong>?
+                </p>
+                <p style="color: var(--slate-500); font-size: 0.85rem;">
+                    La solicitud de clase no se elimina.
+                </p>
+            </div>
+            <div class="modal-footer" style="justify-content: flex-end; gap: 0.75rem;">
+                <button type="button" class="btn btn-outline"
+                        disabled="@eliminandoClase"
+                        @onclick="CancelarEliminarClase">
+                    Cancelar
+                </button>
+                <button type="button" class="btn btn-primary"
+                        style="background: #dc2626;"
+                        disabled="@eliminandoClase"
+                        @onclick="EliminarClaseConfirmada">
+                    @(eliminandoClase ? "Eliminando..." : "Sí, eliminar")
+                </button>
             </div>
         </div>
     </div>
@@ -484,7 +550,10 @@ public class DocenteAcademiasRespuesta
 
     private bool cargandoClases = true;
     private string mensajeClases = "";
+    private bool claseEliminadaOk = false;
     private List<ClaseAgendadaDTO> clasesDocente = new();
+    private ClaseAgendadaDTO? claseAEliminar;
+    private bool eliminandoClase = false;
 
 private bool mostrarModalMaterial = false;
 
@@ -497,6 +566,31 @@ private bool subiendoMaterial = false;
 private string mensajeMaterial = "";
 
 private IBrowserFile? archivoMaterialSeleccionado;
+
+private IEnumerable<ClaseAgendadaDTO> AlumnosMaterial =>
+    clasesDocente
+        .Where(c => c.AcademyId == academiaMaterialId && c.HijoId > 0)
+        .GroupBy(c => c.HijoId)
+        .Select(g => g.First())
+        .OrderBy(c => string.IsNullOrWhiteSpace(c.HijoName) ? c.ParentName : c.HijoName)
+        .ToList();
+
+private static string NombreAlumnoMaterial(ClaseAgendadaDTO alumno)
+{
+    return string.IsNullOrWhiteSpace(alumno.HijoName)
+        ? $"Hijo de {alumno.ParentName}"
+        : alumno.HijoName;
+}
+
+private void OnMateriaMaterialChanged()
+{
+    hijoMaterialId = 0;
+}
+
+private void OnAcademiaMaterialChanged()
+{
+    hijoMaterialId = 0;
+}
 
 private void AbrirModalMaterial()
 {
@@ -610,6 +704,7 @@ private void SeleccionarArchivoMaterial(InputFileChangeEventArgs e)
     {
         cargandoClases = true;
         mensajeClases = "";
+        claseEliminadaOk = false;
 
         try
         {
@@ -653,6 +748,91 @@ private void SeleccionarArchivoMaterial(InputFileChangeEventArgs e)
         {
             cargandoClases = false;
         }
+    }
+
+    private void MostrarConfirmacionEliminarClase(ClaseAgendadaDTO clase)
+    {
+        claseAEliminar = clase;
+        mensajeClases = "";
+        claseEliminadaOk = false;
+    }
+
+    private void CancelarEliminarClase()
+    {
+        if (eliminandoClase)
+        {
+            return;
+        }
+
+        claseAEliminar = null;
+    }
+
+    private async Task EliminarClaseConfirmada()
+    {
+        if (eliminandoClase || claseAEliminar == null)
+        {
+            return;
+        }
+
+        var claseId = claseAEliminar.Id;
+        var mensajeFinal = "";
+        var ok = false;
+
+        eliminandoClase = true;
+
+        try
+        {
+            var token = await JS.InvokeAsync<string?>(
+                "localStorage.getItem", "token")
+                ?? await JS.InvokeAsync<string?>(
+                    "localStorage.getItem", "udx_token");
+
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                Navigation.NavigateTo("/login");
+                return;
+            }
+
+            var respuesta = await Http.DeleteAsync(
+                $"api/ClaseAgendada/{claseId}",
+                token);
+
+            if (respuesta.Error)
+            {
+                var detalle = respuesta.CuerpoError?.Trim();
+
+                if (string.IsNullOrWhiteSpace(detalle) ||
+                    detalle.StartsWith("<") ||
+                    detalle.StartsWith("{") ||
+                    detalle.Length > 300)
+                {
+                    detalle = respuesta.Mensaje ?? "";
+                }
+
+                mensajeFinal = string.IsNullOrWhiteSpace(detalle)
+                    ? "No se pudo eliminar la clase."
+                    : $"No se pudo eliminar la clase: {detalle}";
+            }
+            else
+            {
+                mensajeFinal = "Clase eliminada correctamente.";
+                ok = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            mensajeFinal = $"Error al eliminar la clase: {ex.Message}";
+        }
+        finally
+        {
+            eliminandoClase = false;
+        }
+
+        claseAEliminar = null;
+        await CargarClases();
+
+        mensajeClases = mensajeFinal;
+        claseEliminadaOk = ok;
     }
 
     public class RespuestaFoto

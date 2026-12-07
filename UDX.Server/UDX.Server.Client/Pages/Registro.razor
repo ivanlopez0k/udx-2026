@@ -19,9 +19,7 @@
         </div>
 
         <div class="auth-showcase-body">
-            <div class="auth-showcase-pill">
-                <span>🎒</span> Apoyo escolar integral
-            </div>
+            
             <h2 class="auth-showcase-title">
                 Empezá a acompañar a tus hijos hoy mismo.
             </h2>
@@ -29,15 +27,7 @@
                 Creá tu cuenta familiar para encontrar docentes calificados de 1° a 7° grado, coordinar clases diferenciadas por hijo y acceder a cuadernillos de actividades escolares.
             </p>
 
-            <!-- Social Proof Card -->
-            <div class="auth-showcase-card">
-                <img src="https://images.unsplash.com/photo-1577495508048-b635879837f1?w=120&h=120&fit=crop&crop=faces" alt="Instituto Belgrano Primaria" class="showcase-avatar" />
-                <div class="showcase-text">
-                    <strong>Instituto Belgrano Primaria</strong>
-                    <p>Academia de Apoyo & Profesores Particulares</p>
-                    <span class="showcase-rating">★ 5.0 • Más de 120 familias acompañadas</span>
-                </div>
-            </div>
+            
         </div>
 
         <div class="auth-showcase-footer">
@@ -240,7 +230,7 @@
                 Password = password,
                 Name = nombre.Trim(),
                 Phone = telefono.Trim(),
-                Role = rolSeleccionado,
+                Role = rolSeleccionado == 2 ? 3 : rolSeleccionado,
                 AcademyCode = (rolSeleccionado == 1 && !string.IsNullOrWhiteSpace(codigoAcademia)) ? codigoAcademia.Trim() : null
             };
 
