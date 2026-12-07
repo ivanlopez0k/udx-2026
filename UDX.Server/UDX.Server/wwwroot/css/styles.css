@@ -319,6 +319,7 @@
 .search-page-layout {
   display: grid;
   grid-template-columns: 290px 1fr;
+  align-items: start;
   gap: 2.5rem;
   padding: 7rem 0 5rem;
 }
@@ -407,6 +408,9 @@
   }
   .filter-sidebar-box {
     position: static;
+    top: auto;
+    max-height: none;
+    overflow-y: visible;
   }
   .cta-banner {
     flex-direction: column;
