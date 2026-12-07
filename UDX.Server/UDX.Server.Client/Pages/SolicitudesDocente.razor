@@ -112,25 +112,28 @@
 
                         <hr />
 
-                        <div class="mb-3">
-                            <label class="form-label">
-                                Academia para realizar la clase
-                            </label>
+                        @if (academias.Count > 1)
+                        {
+                            <div class="mb-3">
+                                <label class="form-label">
+                                    Academia para realizar la clase
+                                </label>
 
-                            <select class="form-select"
-                                    @bind="academiasSeleccionadas[solicitud.Id]">
-                                <option value="0">
-                                    Seleccioná una academia
-                                </option>
-
-                                @foreach (var academia in academias)
-                                {
-                                    <option value="@academia.Id">
-                                        @academia.Name
+                                <select class="form-select"
+                                        @bind="academiasSeleccionadas[solicitud.Id]">
+                                    <option value="0">
+                                        Seleccioná una academia
                                     </option>
-                                }
-                            </select>
-                        </div>
+
+                                    @foreach (var academia in academias)
+                                    {
+                                        <option value="@academia.Id">
+                                            @academia.Name
+                                        </option>
+                                    }
+                                </select>
+                            </div>
+                        }
 
                         <div class="d-flex gap-2 flex-wrap">
                             <button class="btn btn-success"
@@ -367,7 +370,7 @@
                 return;
             }
 
-            solicitudes = respuestaSolicitudes.Respuesta
+            var nuevasSolicitudes = respuestaSolicitudes.Respuesta
                 ?? new List<SolicitudClaseDTO>();
 
             var respuestaAcademias = await Http.GetAsync<List<AcademiaResumenDTO>>(
@@ -384,13 +387,22 @@
             academias = respuestaAcademias.Respuesta
                 ?? new List<AcademiaResumenDTO>();
 
-            foreach (var solicitud in solicitudes.Where(s => s.Status == "PENDING"))
+            var academiaUnicaId = academias.Count == 1 ? academias[0].Id : 0;
+
+            foreach (var solicitud in nuevasSolicitudes.Where(s => s.Status == "PENDING"))
             {
-                if (!academiasSeleccionadas.ContainsKey(solicitud.Id))
+                if (academiaUnicaId > 0)
+                {
+                    academiasSeleccionadas[solicitud.Id] = academiaUnicaId;
+                }
+                else if (!academiasSeleccionadas.ContainsKey(solicitud.Id) ||
+                         !academias.Any(a => a.Id == academiasSeleccionadas[solicitud.Id]))
                 {
                     academiasSeleccionadas[solicitud.Id] = 0;
                 }
             }
+
+            solicitudes = nuevasSolicitudes;
         }
         catch (Exception)
         {
@@ -411,9 +423,17 @@
         var academiaId = academiasSeleccionadas.GetValueOrDefault(
             solicitudId, 0);
 
+        if (aceptar && academiaId <= 0 && academias.Count == 1)
+        {
+            academiaId = academias[0].Id;
+            academiasSeleccionadas[solicitudId] = academiaId;
+        }
+
         if (aceptar && academiaId <= 0)
         {
-            mensaje = "Seleccioná una academia antes de aceptar.";
+            mensaje = academias.Count == 0
+                ? "No tenés una academia activa configurada para aceptar la solicitud."
+                : "Seleccioná una academia antes de aceptar.";
             mensajeError = true;
             return;
         }
@@ -453,13 +473,16 @@
                 return;
             }
 
-            mensaje = aceptar
+            var mensajeFinal = aceptar
                 ? "Solicitud aceptada correctamente. La clase fue agendada."
                 : "Solicitud rechazada correctamente.";
 
-            mensajeError = false;
-
             await CargarSolicitudes();
+
+            if (!mensajeError)
+            {
+                mensaje = mensajeFinal;
+            }
         }
         catch (Exception)
         {
