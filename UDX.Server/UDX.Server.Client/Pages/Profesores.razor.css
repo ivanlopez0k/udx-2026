@@ -77,11 +77,19 @@
     }
 }
 
+.search-page-layout.profesores-page {
+    align-items: start;
+}
+
 .filter-sidebar-box {
     position: sticky;
-    top: 5rem;
-    max-height: calc(100vh - 6rem);
+    top: 6rem;
+    align-self: start;
+    height: fit-content;
+    max-height: calc(100vh - 7rem);
     overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
     padding: 1.25rem;
 }
 
@@ -251,4 +259,38 @@
     justify-content: center;
     padding: 0 0.5rem;
     font-size: 0.875rem;
+}
+
+/* Responsive: en pantallas chicas el filtro vuelve al flujo normal arriba de la lista */
+@media (max-width: 1024px) {
+    .search-page-layout.profesores-page {
+        grid-template-columns: 1fr;
+        gap: 1.5rem;
+        padding: 2.5rem 0 3.5rem;
+    }
+
+    .filter-sidebar-box {
+        position: static;
+        top: auto;
+        align-self: stretch;
+        height: auto;
+        max-height: none;
+        overflow-y: visible;
+    }
+
+    .profesores-results-heading-right {
+        margin-left: 0;
+        margin-right: 0;
+    }
+}
+
+@media (max-width: 640px) {
+    .search-page-layout.profesores-page {
+        padding: 1.5rem 0 3rem;
+    }
+
+    .profesores-results-heading {
+        flex-direction: column;
+        align-items: flex-start;
+    }
 }
